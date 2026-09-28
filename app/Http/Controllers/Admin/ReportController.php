@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Booking;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+class ReportController extends Controller
+{
+    private function range(Request $r): array
+    {
+        $from = Carbon::parse($r->input('from') ?: now()->startOfMonth()->toDateString())->startOfDay();
+        $to   = Carbon::parse($r->input('to') ?: today()->toDateString())->endOfDay();
+
+        return [$from, $to];
+    }
+
+    public function index(Request $request)
+    {
+        [$from, $to] = $this->range($request);
+
+        $byStatus = Booking::whereBetween('start_at', [$from, $to])
+            ->select('status', DB::raw('COUNT(*) as c'))->groupBy('status')->pluck('c', 'status');
+
+        $totalBookings = $byStatus->sum();
+        $sessions      = ($byStatus[Booking::ACTIVE] ?? 0) + ($byStatus[Booking::COMPLETED] ?? 0);
+
+        $usedMinutes = (int) Booking::whereBetween('start_at', [$from, $to])
+            ->whereNotNull('checked_in_at')->whereNotNull('checked_out_at')
+            ->sum(DB::raw('TIMESTAMPDIFF(MINUTE, checked_in_at, checked_out_at)'));
+
+        $topDesks = Booking::join('desks', 'desks.id', '=', 'bookings.desk_id')
+            ->whereBetween('bookings.start_at', [$from, $to])
+            ->whereIn('bookings.status', [Booking::ACTIVE, Booking::COMPLETED])
+            ->select(
+                'desks.code',
+                'desks.name',
+                DB::raw('COUNT(*) as total'),
+                DB::raw('COALESCE(SUM(TIMESTAMPDIFF(MINUTE, bookings.checked_in_at, COALESCE(bookings.checked_out_at, NOW()))), 0) as minutes')
+            )
+            ->groupBy('desks.id', 'desks.code', 'desks.name')
+            ->orderByDesc('total')->orderByDesc('minutes')->limit(10)->get();
+
+        $hours = Booking::whereBetween('start_at', [$from, $to])
+            ->whereNotIn('status', [Booking::CANCELLED, Booking::NO_SHOW])
+            ->select(DB::raw('HOUR(start_at) as h'), DB::raw('COUNT(*) as total'))
+            ->groupBy('h')->orderBy('h')->pluck('total', 'h');
+
+        $openHour  = (int) substr(config('library.open_time'), 0, 2);
+        $closeHour = (int) substr(config('library.close_time'), 0, 2);
+        $busiest   = [];
+        for ($h = $openHour; $h < max($closeHour, $openHour + 1); $h++) {
+            $busiest[$h] = (int) ($hours[$h] ?? 0);
+        }
+
+        return view('admin.reports.index', [
+            'from' => $from, 'to' => $to,
+            'byStatus' => $byStatus, 'totalBookings' => $totalBookings,
+            'sessions' => $sessions, 'usedMinutes' => $usedMinutes,
+            'topDesks' => $topDesks, 'busiest' => $busiest,
+        ]);
+    }
+
+    /** Export CSV — langsung bisa dibuka di Microsoft Excel. */
+    public function export(Request $request)
+    {
+        [$from, $to] = $this->range($request);
+        $filename = 'laporan-booking-meja_' . $from->format('Ymd') . '-' . $to->format('Ymd') . '.csv';
+
+        return response()->streamDownload(function () use ($from, $to) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");   // BOM UTF-8 agar Excel membaca karakter dengan benar
+            fwrite($out, "sep=,\n");        // paksa Excel memakai koma sebagai pemisah
+            fputcsv($out, ['Kode', 'Meja', 'Nama Pengunjung', 'ID Anggota', 'Email', 'Tanggal', 'Mulai', 'Selesai', 'Status', 'Check-in', 'Check-out', 'Durasi Pakai (menit)', 'Perpanjangan (menit)']);
+
+            Booking::with(['desk', 'user'])->whereBetween('start_at', [$from, $to])
+                ->orderBy('start_at')->chunk(500, function ($rows) use ($out) {
+                    foreach ($rows as $b) {
+                        fputcsv($out, [
+                            $b->code, $b->desk->code, $b->user->name, $b->user->member_id, $b->user->email,
+                            $b->start_at->format('Y-m-d'), $b->start_at->format('H:i'), $b->end_at->format('H:i'),
+                            $b->status_label,
+                            $b->checked_in_at?->format('H:i'), $b->checked_out_at?->format('H:i'),
+                            $b->used_minutes, $b->extended_minutes,
+                        ]);
+                    }
+                });
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+}

@@ -1,0 +1,51 @@
+@extends('layouts.app')
+@section('title', 'Kelola Booking')
+@section('content')
+<div class="page-head"><div><h1>Kelola Booking</h1><span class="muted">Lihat, filter, dan batalkan booking bila perlu.</span></div></div>
+
+<form method="GET" class="card">
+    <div class="row">
+        <div><label for="date">Tanggal <small class="muted">(kosongkan = semua)</small></label>
+            <input id="date" type="date" name="date" value="{{ $date }}"></div>
+        <div><label for="status">Status</label>
+            <select id="status" name="status">
+                <option value="">Semua</option>
+                @foreach(\App\Models\Booking::LABELS as $k => $v)
+                    <option value="{{ $k }}" @selected(request('status') === $k)>{{ $v }}</option>
+                @endforeach
+            </select></div>
+        <div><label for="q">Cari</label>
+            <input id="q" name="q" value="{{ request('q') }}" placeholder="kode, meja, nama, ID anggota"></div>
+        <button class="btn">Terapkan</button>
+    </div>
+</form>
+
+<div class="card table-wrap">
+<table>
+    <tr><th>Kode</th><th>Meja</th><th>Pengunjung</th><th>Tanggal</th><th>Waktu</th><th>Status</th><th></th></tr>
+    @forelse($bookings as $b)
+    <tr>
+        <td class="mono">{{ $b->code }}</td>
+        <td><strong>{{ $b->desk->code }}</strong></td>
+        <td>{{ $b->user->name }}<br><small class="muted">{{ $b->user->member_id ?: $b->user->email }}</small></td>
+        <td>{{ $b->start_at->format('d/m/Y') }}</td>
+        <td>{{ $b->start_at->format('H:i') }}–{{ $b->end_at->format('H:i') }}</td>
+        <td><span class="badge badge-{{ $b->status }}">{{ $b->status_label }}</span>
+            @if($b->cancel_reason)<br><small class="muted">{{ $b->cancel_reason }}</small>@endif</td>
+        <td>
+            @if(in_array($b->status, ['booked', 'active']))
+            <form class="inline" method="POST" action="{{ route('admin.bookings.cancel', $b) }}"
+                  onsubmit="const r = prompt('Alasan pembatalan (opsional):', 'Dibatalkan admin'); if (r === null) return false; this.reason.value = r; return true;">
+                @csrf<input type="hidden" name="reason">
+                <button class="btn sm danger">Batalkan</button>
+            </form>
+            @endif
+        </td>
+    </tr>
+    @empty
+    <tr><td colspan="7" class="muted">Tidak ada data.</td></tr>
+    @endforelse
+</table>
+<div style="margin-top:.8rem">{{ $bookings->links() }}</div>
+</div>
+@endsection
