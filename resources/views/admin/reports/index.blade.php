@@ -52,5 +52,19 @@
             </div>
         @endforeach
     </section>
+
+    <section class="card" style="margin-top:1rem">
+        <h2>Tujuan penggunaan meja</h2>
+        @php($maxPurpose = max(1, (int) $purposeCounts->max('total')))
+        @forelse($purposeCounts as $p)
+            <div class="bar-row" style="grid-template-columns:220px 1fr 60px">
+                <span>{{ \App\Models\Booking::PURPOSES[$p->purpose] ?? $p->purpose }}</span>
+                <div class="bar"><i style="width: {{ round($p->total / $maxPurpose * 100) }}%"></i></div>
+                <span class="mono">{{ $p->total }}</span>
+            </div>
+        @empty
+            <p class="muted">Belum ada data tujuan penggunaan pada periode ini.</p>
+        @endforelse
+    </section>
 </div>
 @endsection

@@ -44,6 +44,11 @@ class ReportController extends Controller
             ->groupBy('desks.id', 'desks.code', 'desks.name')
             ->orderByDesc('total')->orderByDesc('minutes')->limit(10)->get();
 
+        $purposeCounts = Booking::whereBetween('start_at', [$from, $to])
+            ->whereNotIn('status', [Booking::CANCELLED, Booking::NO_SHOW])
+            ->select('purpose', DB::raw('COUNT(*) as total'))
+            ->groupBy('purpose')->orderByDesc('total')->get();
+
         $hours = Booking::whereBetween('start_at', [$from, $to])
             ->whereNotIn('status', [Booking::CANCELLED, Booking::NO_SHOW])
             ->select(DB::raw('HOUR(start_at) as h'), DB::raw('COUNT(*) as total'))
@@ -60,7 +65,7 @@ class ReportController extends Controller
             'from' => $from, 'to' => $to,
             'byStatus' => $byStatus, 'totalBookings' => $totalBookings,
             'sessions' => $sessions, 'usedMinutes' => $usedMinutes,
-            'topDesks' => $topDesks, 'busiest' => $busiest,
+            'topDesks' => $topDesks, 'purposeCounts' => $purposeCounts, 'busiest' => $busiest,
         ]);
     }
 
@@ -74,7 +79,7 @@ class ReportController extends Controller
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");   // BOM UTF-8 agar Excel membaca karakter dengan benar
             fwrite($out, "sep=,\n");        // paksa Excel memakai koma sebagai pemisah
-            fputcsv($out, ['Kode', 'Meja', 'Nama Pengunjung', 'ID Anggota', 'Email', 'Tanggal', 'Mulai', 'Selesai', 'Status', 'Check-in', 'Check-out', 'Durasi Pakai (menit)', 'Perpanjangan (menit)']);
+            fputcsv($out, ['Kode', 'Meja', 'Nama Pengunjung', 'ID Anggota', 'Email', 'Tanggal', 'Mulai', 'Selesai', 'Tujuan Penggunaan', 'Keterangan Tujuan', 'Status', 'Check-in', 'Check-out', 'Durasi Pakai (menit)', 'Perpanjangan (menit)']);
 
             Booking::with(['desk', 'user'])->whereBetween('start_at', [$from, $to])
                 ->orderBy('start_at')->chunk(500, function ($rows) use ($out) {
@@ -82,6 +87,7 @@ class ReportController extends Controller
                         fputcsv($out, [
                             $b->code, $b->desk->code, $b->user->name, $b->user->member_id, $b->user->email,
                             $b->start_at->format('Y-m-d'), $b->start_at->format('H:i'), $b->end_at->format('H:i'),
+                            $b->purpose_label, $b->purpose_detail,
                             $b->status_label,
                             $b->checked_in_at?->format('H:i'), $b->checked_out_at?->format('H:i'),
                             $b->used_minutes, $b->extended_minutes,

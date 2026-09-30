@@ -22,12 +22,13 @@
 
 <div class="card table-wrap">
 <table>
-    <tr><th>Kode</th><th>Meja</th><th>Pengunjung</th><th>Tanggal</th><th>Waktu</th><th>Status</th><th></th></tr>
+    <tr><th>Kode</th><th>Meja</th><th>Pengunjung</th><th>Tujuan</th><th>Tanggal</th><th>Waktu</th><th>Status</th><th></th></tr>
     @forelse($bookings as $b)
     <tr>
         <td class="mono">{{ $b->code }}</td>
         <td><strong>{{ $b->desk->code }}</strong></td>
         <td>{{ $b->user->name }}<br><small class="muted">{{ $b->user->member_id ?: $b->user->email }}</small></td>
+        <td>{{ $b->purpose_label }}@if($b->purpose === 'lainnya' && $b->purpose_detail)<br><small class="muted">{{ $b->purpose_detail }}</small>@endif</td>
         <td>{{ $b->start_at->format('d/m/Y') }}</td>
         <td>{{ $b->start_at->format('H:i') }}–{{ $b->end_at->format('H:i') }}</td>
         <td><span class="badge badge-{{ $b->status }}">{{ $b->status_label }}</span>
@@ -43,7 +44,7 @@
         </td>
     </tr>
     @empty
-    <tr><td colspan="7" class="muted">Tidak ada data.</td></tr>
+    <tr><td colspan="8" class="muted">Tidak ada data.</td></tr>
     @endforelse
 </table>
 <div style="margin-top:.8rem">{{ $bookings->links() }}</div>

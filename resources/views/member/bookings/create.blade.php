@@ -39,7 +39,23 @@
         </div>
     </div>
 
-    <label>Pilih jam mulai</label>
+    <div style="margin-top:1rem">
+        <label for="purpose">Tujuan penggunaan meja</label>
+        <select id="purpose" name="purpose" required>
+            <option value="">Pilih tujuan penggunaan…</option>
+            @foreach(\App\Models\Booking::PURPOSES as $value => $label)
+                <option value="{{ $value }}" @selected(old('purpose') === $value)>{{ $label }}</option>
+            @endforeach
+        </select>
+        <small class="muted">Pilih tujuan agar perpustakaan dapat memahami kebutuhan penggunaan meja.</small>
+    </div>
+
+    <div id="purpose-detail-wrap" style="margin-top:.8rem; display:none">
+        <label for="purpose_detail">Keterangan keperluan lainnya</label>
+        <input id="purpose_detail" type="text" name="purpose_detail" maxlength="150" value="{{ old('purpose_detail') }}" placeholder="Contoh: membaca dokumen penelitian">
+    </div>
+
+    <label style="margin-top:1rem">Pilih jam mulai</label>
     <div id="slots" class="slots" aria-live="polite"><span class="muted">Memuat jam tersedia…</span></div>
     <p class="muted" id="slot-note" style="margin:.5rem 0 0"></p>
 
@@ -51,7 +67,9 @@
 <script>
 (function () {
     const deskEl = document.getElementById('desk_id'), dateEl = document.getElementById('date'),
-          durEl = document.getElementById('duration'), box = document.getElementById('slots'),
+          durEl = document.getElementById('duration'), purposeEl = document.getElementById('purpose'),
+          purposeDetailWrap = document.getElementById('purpose-detail-wrap'), purposeDetailEl = document.getElementById('purpose_detail'),
+          box = document.getElementById('slots'),
           note = document.getElementById('slot-note');
     const oldTime = @json(old('start_time'));
     let chosen = oldTime, seq = 0;
@@ -76,6 +94,15 @@
             box.innerHTML = '<span class="muted">Gagal memuat jam. Muat ulang halaman.</span>';
         }
     }
+    function togglePurposeDetail() {
+        const show = purposeEl.value === 'lainnya';
+        purposeDetailWrap.style.display = show ? '' : 'none';
+        purposeDetailEl.required = show;
+        if (!show) purposeDetailEl.value = '';
+    }
+
+    purposeEl.addEventListener('change', togglePurposeDetail);
+    togglePurposeDetail();
     [deskEl, dateEl, durEl].forEach(el => el.addEventListener('change', loadSlots));
     loadSlots();
 })();

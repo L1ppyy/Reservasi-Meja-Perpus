@@ -32,9 +32,7 @@ class BookingController extends Controller
 
     public function create(Request $request)
     {
-        $order = array_flip(config('library.zones'));
-        $desks = Desk::where('is_active', true)->orderBy('code')->get()
-            ->sortBy(fn (Desk $d) => sprintf('%03d-%s', $order[$d->zone] ?? 999, $d->code))->values();
+        $desks = Desk::where('is_active', true)->orderBy('zone')->orderBy('code')->get();
 
         return view('member.bookings.create', [
             'desks'      => $desks,
@@ -54,6 +52,8 @@ class BookingController extends Controller
             'date'       => 'required|date_format:Y-m-d',
             'start_time' => 'required|date_format:H:i',
             'duration'   => ['required', 'integer', Rule::in(config('library.durations'))],
+            'purpose'    => ['required', 'string', Rule::in(array_keys(Booking::PURPOSES))],
+            'purpose_detail' => ['nullable', 'string', 'max:150', 'required_if:purpose,lainnya'],
         ], [
             'start_time.required' => 'Pilih jam mulai terlebih dahulu.',
         ]);
@@ -62,7 +62,14 @@ class BookingController extends Controller
         $start = Carbon::createFromFormat('Y-m-d H:i', $data['date'] . ' ' . $data['start_time']);
 
         try {
-            $booking = $this->service->create($request->user(), $desk, $start, (int) $data['duration']);
+            $booking = $this->service->create(
+                $request->user(),
+                $desk,
+                $start,
+                (int) $data['duration'],
+                $data['purpose'],
+                $data['purpose_detail'] ?? null,
+            );
         } catch (BookingException $e) {
             return back()->withInput()->withErrors(['booking' => $e->getMessage()]);
         }

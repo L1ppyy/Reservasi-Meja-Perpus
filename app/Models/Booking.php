@@ -14,6 +14,16 @@ class Booking extends Model
     public const CANCELLED = 'cancelled';
     public const NO_SHOW   = 'no_show';
 
+    public const PURPOSES = [
+        'membaca' => '📖 Membaca',
+        'mengerjakan_tugas' => '📝 Mengerjakan tugas',
+        'belajar' => '💻 Belajar',
+        'penelitian' => '🔎 Penelitian / mencari referensi',
+        'diskusi_kelompok' => '👥 Diskusi kelompok',
+        'membaca_bersama' => '📚 Membaca bersama',
+        'lainnya' => '✏️ Keperluan lainnya',
+    ];
+
     public const LABELS = [
         self::BOOKED    => 'Sudah dibooking',
         self::ACTIVE    => 'Sedang digunakan',
@@ -23,7 +33,7 @@ class Booking extends Model
     ];
 
     protected $fillable = [
-        'code', 'user_id', 'desk_id', 'start_at', 'end_at', 'status',
+        'code', 'user_id', 'desk_id', 'start_at', 'end_at', 'purpose', 'purpose_detail', 'status',
         'checked_in_at', 'checked_out_at', 'extended_minutes',
         'cancel_reason', 'cancelled_by',
     ];
@@ -59,6 +69,11 @@ class Booking extends Model
     public function scopeHolding(Builder $q): Builder
     {
         return $q->whereIn('status', [self::BOOKED, self::ACTIVE]);
+    }
+
+    public function getPurposeLabelAttribute(): string
+    {
+        return self::PURPOSES[$this->purpose] ?? $this->purpose;
     }
 
     public function getStatusLabelAttribute(): string

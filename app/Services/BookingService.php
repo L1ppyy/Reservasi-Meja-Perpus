@@ -55,13 +55,20 @@ class BookingService
     /* ------------------------------------------------------------------
      |  Membuat booking
      | ------------------------------------------------------------------ */
-    public function create(User $user, Desk $desk, Carbon $start, int $duration): Booking
+    public function create(User $user, Desk $desk, Carbon $start, int $duration, string $purpose, ?string $purposeDetail = null): Booking
     {
         $this->sync();
         $end = $start->copy()->addMinutes($duration);
         $this->validateWindow($start, $end, $duration);
 
-        return DB::transaction(function () use ($user, $desk, $start, $end) {
+        if (!array_key_exists($purpose, Booking::PURPOSES)) {
+            throw new BookingException('Tujuan penggunaan tidak valid.');
+        }
+        if ($purpose === 'lainnya' && blank($purposeDetail)) {
+            throw new BookingException('Jelaskan keperluan lainnya.');
+        }
+
+        return DB::transaction(function () use ($user, $desk, $start, $end, $purpose, $purposeDetail) {
             // Kunci baris meja agar dua request bersamaan tidak lolos bentrok
             $locked = Desk::whereKey($desk->id)->lockForUpdate()->first();
 
@@ -84,8 +91,10 @@ class BookingService
                 'user_id'  => $user->id,
                 'desk_id'  => $locked->id,
                 'start_at' => $start,
-                'end_at'   => $end,
-                'status'   => Booking::BOOKED,
+                'end_at'          => $end,
+                'purpose'         => $purpose,
+                'purpose_detail'  => $purposeDetail,
+                'status'          => Booking::BOOKED,
             ]);
         });
     }
@@ -291,9 +300,7 @@ class BookingService
         $this->sync();
         $now = now();
 
-        $order = array_flip(config('library.zones'));
-        $desks = Desk::where('is_active', true)->orderBy('code')->get()
-            ->sortBy(fn (Desk $d) => sprintf('%03d-%s', $order[$d->zone] ?? 999, $d->code))->values();
+        $desks = Desk::where('is_active', true)->orderBy('zone')->orderBy('code')->get();
 
         $bookings = Booking::with('user:id,name')->holding()
             ->where('end_at', '>', $now)
