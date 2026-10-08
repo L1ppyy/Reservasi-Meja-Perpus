@@ -39,7 +39,23 @@
         </div>
     </div>
 
-    <label>Pilih jam mulai</label>
+    <div style="margin-top:1.1rem">
+        <label for="purpose">Tujuan penggunaan meja</label>
+        <select id="purpose" name="purpose" required>
+            <option value="">Pilih tujuan penggunaan</option>
+            @foreach(\App\Models\Booking::PURPOSES as $value => $label)
+                <option value="{{ $value }}" @selected(old('purpose') === $value)>{{ $label }}</option>
+            @endforeach
+        </select>
+        <small class="muted">Pilih tujuan yang paling sesuai dengan kegiatan Anda.</small>
+    </div>
+
+    <div id="purpose-detail-wrap" style="display:none;margin-top:.8rem">
+        <label for="purpose_detail">Jelaskan tujuan penggunaan</label>
+        <input id="purpose_detail" type="text" name="purpose_detail" maxlength="150" value="{{ old('purpose_detail') }}" placeholder="Contoh: Membaca novel, menyusun laporan penelitian, dll.">
+    </div>
+
+    <label style="margin-top:1.1rem">Pilih jam mulai</label>
     <div id="slots" class="slots" aria-live="polite"><div class="slot-skel"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     <p class="muted" id="slot-note" style="margin:.6rem 0 0"></p>
 
@@ -51,9 +67,19 @@
 <script>
 (function () {
     const deskEl = document.getElementById('desk_id'), dateEl = document.getElementById('date'),
-          durEl = document.getElementById('duration'), box = document.getElementById('slots'),
+          durEl = document.getElementById('duration'), purposeEl = document.getElementById('purpose'),
+          purposeDetailWrap = document.getElementById('purpose-detail-wrap'), purposeDetailEl = document.getElementById('purpose_detail'),
+          box = document.getElementById('slots'),
           note = document.getElementById('slot-note');
     const oldTime = @json(old('start_time'));
+    function syncPurposeDetail() {
+        const isOther = purposeEl.value === 'lainnya';
+        purposeDetailWrap.style.display = isOther ? 'block' : 'none';
+        purposeDetailEl.required = isOther;
+        if (!isOther) purposeDetailEl.value = '';
+    }
+    purposeEl.addEventListener('change', syncPurposeDetail);
+    syncPurposeDetail();
     let chosen = oldTime, seq = 0;
 
     async function loadSlots() {

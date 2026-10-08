@@ -12,6 +12,16 @@ class ReportController extends Controller
 {
     private function range(Request $r): array
     {
+        // Tanpa validasi, input asal seperti ?from=abc membuat Carbon::parse() melempar
+        // exception (error 500). Kolom tanggal HTML selalu mengirim format Y-m-d.
+        $r->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to'   => ['nullable', 'date_format:Y-m-d'],
+        ], [
+            'from.date_format' => 'Format tanggal "Dari" tidak valid.',
+            'to.date_format'   => 'Format tanggal "Sampai" tidak valid.',
+        ]);
+
         $from = Carbon::parse($r->input('from') ?: now()->startOfMonth()->toDateString())->startOfDay();
         $to   = Carbon::parse($r->input('to') ?: today()->toDateString())->endOfDay();
 
@@ -44,6 +54,31 @@ class ReportController extends Controller
             ->groupBy('desks.id', 'desks.code', 'desks.name')
             ->orderByDesc('total')->orderByDesc('minutes')->limit(10)->get();
 
+        // Statistik tujuan penggunaan meja (booking valid, tidak dibatalkan/tidak hadir).
+        $purposeStats = Booking::whereBetween('start_at', [$from, $to])
+            ->whereNotIn('status', [Booking::CANCELLED, Booking::NO_SHOW])
+            ->select('purpose', DB::raw('COUNT(*) as total'))
+            ->groupBy('purpose')
+            ->orderByDesc('total')
+            ->get();
+
+        $purposeLabels = [
+            'membaca'         => '📖 Membaca',
+            'tugas'           => '📝 Mengerjakan tugas',
+            'belajar'         => '💻 Belajar',
+            'penelitian'      => '🔎 Penelitian / mencari referensi',
+            'diskusi'         => '👥 Diskusi kelompok',
+            'membaca_bersama' => '📚 Membaca bersama',
+            'lainnya'         => '✏️ Keperluan lainnya',
+        ];
+
+        $purposeStats->transform(function ($item) use ($purposeLabels) {
+            $item->label = $purposeLabels[$item->purpose] ?? ucwords(str_replace('_', ' ', $item->purpose));
+            return $item;
+        });
+
+        $purposeTotal = (int) $purposeStats->sum('total');
+
         $hours = Booking::whereBetween('start_at', [$from, $to])
             ->whereNotIn('status', [Booking::CANCELLED, Booking::NO_SHOW])
             ->select(DB::raw('HOUR(start_at) as h'), DB::raw('COUNT(*) as total'))
@@ -61,6 +96,7 @@ class ReportController extends Controller
             'byStatus' => $byStatus, 'totalBookings' => $totalBookings,
             'sessions' => $sessions, 'usedMinutes' => $usedMinutes,
             'topDesks' => $topDesks, 'busiest' => $busiest,
+            'purposeStats' => $purposeStats, 'purposeTotal' => $purposeTotal,
         ]);
     }
 
@@ -74,13 +110,14 @@ class ReportController extends Controller
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");   // BOM UTF-8 agar Excel membaca karakter dengan benar
             fwrite($out, "sep=,\n");        // paksa Excel memakai koma sebagai pemisah
-            fputcsv($out, ['Kode', 'Meja', 'Nama Pengunjung', 'ID Anggota', 'Email', 'Tanggal', 'Mulai', 'Selesai', 'Status', 'Check-in', 'Check-out', 'Durasi Pakai (menit)', 'Perpanjangan (menit)']);
+            fputcsv($out, ['Kode', 'Meja', 'Nama Pengunjung', 'ID Anggota', 'Email', 'Tujuan Penggunaan', 'Detail Tujuan', 'Tanggal', 'Mulai', 'Selesai', 'Status', 'Check-in', 'Check-out', 'Durasi Pakai (menit)', 'Perpanjangan (menit)']);
 
             Booking::with(['desk', 'user'])->whereBetween('start_at', [$from, $to])
                 ->orderBy('start_at')->chunk(500, function ($rows) use ($out) {
                     foreach ($rows as $b) {
                         fputcsv($out, [
                             $b->code, $b->desk->code, $b->user->name, $b->user->member_id, $b->user->email,
+                            $b->purpose_label, $b->purpose_detail,
                             $b->start_at->format('Y-m-d'), $b->start_at->format('H:i'), $b->end_at->format('H:i'),
                             $b->status_label,
                             $b->checked_in_at?->format('H:i'), $b->checked_out_at?->format('H:i'),

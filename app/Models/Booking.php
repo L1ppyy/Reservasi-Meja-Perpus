@@ -8,6 +8,15 @@ use Illuminate\Support\Str;
 
 class Booking extends Model
 {
+    public const PURPOSES = [
+    'membaca' => '📖 Membaca',
+    'tugas' => '📝 Mengerjakan tugas',
+    'belajar' => '💻 Belajar',
+    'penelitian' => '🔎 Penelitian / mencari referensi',
+    'diskusi' => '👥 Diskusi kelompok',
+    'membaca_bersama' => '📚 Membaca bersama',
+    'lainnya' => '✏️ Keperluan lainnya',
+];
     public const BOOKED    = 'booked';
     public const ACTIVE    = 'active';
     public const COMPLETED = 'completed';
@@ -25,6 +34,7 @@ class Booking extends Model
     protected $fillable = [
         'code', 'user_id', 'desk_id', 'start_at', 'end_at', 'status',
         'checked_in_at', 'checked_out_at', 'extended_minutes',
+        'purpose', 'purpose_detail',
         'cancel_reason', 'cancelled_by',
     ];
 
@@ -65,6 +75,19 @@ class Booking extends Model
     public function getStatusLabelAttribute(): string
     {
         return self::LABELS[$this->status] ?? $this->status;
+    }
+
+    public function getPurposeLabelAttribute(): string
+    {
+        return [
+            'membaca'         => 'Membaca',
+            'tugas'           => 'Mengerjakan tugas',
+            'belajar'         => 'Belajar',
+            'penelitian'      => 'Penelitian / mencari referensi',
+            'diskusi'         => 'Diskusi kelompok',
+            'membaca_bersama' => 'Membaca bersama',
+            'lainnya'         => 'Keperluan lainnya',
+        ][$this->purpose] ?? ucwords(str_replace('_', ' ', (string) $this->purpose));
     }
 
     public function getDurationMinutesAttribute(): int

@@ -53,16 +53,27 @@ class BookingController extends Controller
             'desk_id'    => 'required|exists:desks,id',
             'date'       => 'required|date_format:Y-m-d',
             'start_time' => 'required|date_format:H:i',
-            'duration'   => ['required', 'integer', Rule::in(config('library.durations'))],
+            'duration'       => ['required', 'integer', Rule::in(config('library.durations'))],
+            'purpose'        => ['required', 'string', Rule::in(array_keys(Booking::PURPOSES))],
+            'purpose_detail' => ['nullable', 'string', 'max:150', 'required_if:purpose,lainnya'],
         ], [
-            'start_time.required' => 'Pilih jam mulai terlebih dahulu.',
+            'start_time.required'   => 'Pilih jam mulai terlebih dahulu.',
+            'purpose.required'      => 'Pilih tujuan penggunaan meja.',
+            'purpose_detail.required_if' => 'Jelaskan tujuan penggunaan meja.',
         ]);
 
         $desk  = Desk::findOrFail($data['desk_id']);
         $start = Carbon::createFromFormat('Y-m-d H:i', $data['date'] . ' ' . $data['start_time']);
 
         try {
-            $booking = $this->service->create($request->user(), $desk, $start, (int) $data['duration']);
+            $booking = $this->service->create(
+                $request->user(),
+                $desk,
+                $start,
+                (int) $data['duration'],
+                $data['purpose'],
+                $data['purpose_detail'] ?? null,
+            );
         } catch (BookingException $e) {
             return back()->withInput()->withErrors(['booking' => $e->getMessage()]);
         }

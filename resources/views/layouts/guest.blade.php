@@ -19,22 +19,39 @@
         ['09', 'booked'], ['10', 'available'], ['11', 'in_use', 1180], ['12', 'available'],
     ];
     $demoLabel = ['available' => 'Tersedia', 'booked' => 'Dibooking'];
+    $demoDot   = ['available' => 'available', 'in_use' => 'in_use', 'almost' => 'almost', 'booked' => 'booked'];
 @endphp
+
+{{-- Tampil hanya di layar sempit (HP) — pengganti panel kiri yang disembunyikan di mobile --}}
+<div class="mobile-brand-bar">
+    <x-brand-logo variant="mark" :size="52"/>
+    <div class="txt">
+        <b>Perpustakaan Kota Bogor</b>
+        <small>Libra Seat</small>
+    </div>
+</div>
+
 <div class="split">
     <aside class="brandpane">
         <div class="bp-top">
-            <span class="logo-mark lg"><x-icon name="book" :size="24"/></span>
-            <div><b>Perpustakaan Kota Bogor</b><small>Reservasi meja baca</small></div>
+            <x-brand-logo variant="mark" :size="48"/>
+            <div><b>Perpustakaan Kota Bogor</b><small>Libra Seat</small></div>
         </div>
 
         <div class="bp-body">
-            <h1>Pesan meja baca dari mana saja.</h1>
+            <h1>Pesan Bacanya Nyaman Tempatnya</h1>
             <p>Lihat meja yang kosong, booking di jam yang Anda mau, lalu check-in dengan scan QR di meja.</p>
+
+            <ul class="bp-features">
+                <li><span class="fi"><x-icon name="activity" :size="15"/></span>Status meja realtime</li>
+                <li><span class="fi"><x-icon name="bell" :size="15"/></span>Notifikasi waktu otomatis</li>
+                <li><span class="fi"><x-icon name="qr" :size="15"/></span>Check-in cukup scan QR</li>
+            </ul>
 
             <div class="demo" aria-hidden="true">
                 @foreach($demo as $i => $d)
                     <div class="dtile s-{{ $d[1] }}" style="--i: {{ $i }}">
-                        <b>Meja {{ $d[0] }}</b>
+                        <div class="dtop"><b>Meja {{ $d[0] }}</b><span class="dot {{ $demoDot[$d[1]] }}"></span></div>
                         @if(isset($d[2]))
                             <span class="num" data-demo-seconds="{{ $d[2] }}" data-short>--:--</span>
                         @else
@@ -46,7 +63,12 @@
             <p class="demo-note">Contoh tampilan denah meja</p>
         </div>
 
-        <div class="bp-foot">Ruang Baca Lasminingrat, Ruang Baca Saleh Danasmita, Ruang Referensi, dan Ruang Multimedia</div>
+        <div class="bp-foot">
+            <span class="chip">Ruang Baca Lasminingrat</span>
+            <span class="chip">Ruang Baca Saleh Danasmita</span>
+            <span class="chip">Ruang Referensi</span>
+            <span class="chip">Ruang Multimedia</span>
+        </div>
     </aside>
 
     <section class="formpane">

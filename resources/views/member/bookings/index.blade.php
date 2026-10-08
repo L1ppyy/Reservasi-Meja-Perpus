@@ -22,11 +22,12 @@
 
 <div class="card table-wrap anim-in">
     <table>
-        <tr><th>Kode</th><th>Meja</th><th>Tanggal</th><th>Mulai</th><th>Selesai</th><th>Status</th><th></th></tr>
+        <tr><th>Kode</th><th>Meja</th><th>Tujuan</th><th>Tanggal</th><th>Mulai</th><th>Selesai</th><th>Status</th><th></th></tr>
         @forelse($bookings as $b)
         <tr>
             <td class="num">{{ $b->code }}</td>
             <td><strong>{{ $b->desk->code }}</strong></td>
+            <td>{{ $b->purpose_label }}@if($b->purpose === 'lainnya' && $b->purpose_detail)<br><small class="muted">{{ $b->purpose_detail }}</small>@endif</td>
             <td>{{ $b->start_at->format('d/m/Y') }}</td>
             <td>{{ $b->start_at->format('H:i') }}</td>
             <td>{{ $b->end_at->format('H:i') }}@if($b->extended_minutes) <small class="muted">(+{{ $b->extended_minutes }} mnt)</small>@endif</td>
@@ -34,7 +35,7 @@
             <td><a class="btn sm ghost" href="{{ route('bookings.show', $b) }}">Detail</a></td>
         </tr>
         @empty
-        <tr><td colspan="7"><div class="empty"><x-icon name="calendar" :size="30"/><p>Belum ada booking.</p></div></td></tr>
+        <tr><td colspan="8"><div class="empty"><x-icon name="calendar" :size="30"/><p>Belum ada booking.</p></div></td></tr>
         @endforelse
     </table>
     <div class="pagination-wrap">{{ $bookings->links() }}</div>

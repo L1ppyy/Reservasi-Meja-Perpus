@@ -89,6 +89,11 @@ class DeskController extends Controller
         }
 
         $code = $desk->code;
+
+        // Bebaskan kode meja: kolom `code` unik di database, sedangkan baris yang di-soft-delete
+        // tetap ada. Tanpa langkah ini, kode lama (mis. "MEJA 01") tidak bisa dipakai lagi oleh
+        // meja baru. Riwayat booking & laporan tetap menunjuk ke baris ini lewat id-nya.
+        $desk->update(['code' => "{$code}#hapus{$desk->id}"]);
         $desk->delete();
 
         return redirect()->route('admin.desks.index')->with('success',

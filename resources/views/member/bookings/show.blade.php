@@ -14,6 +14,7 @@
             <dt>Tanggal</dt><dd>{{ $booking->start_at->format('d/m/Y') }}</dd>
             <dt>Jam mulai</dt><dd>{{ $booking->start_at->format('H:i') }}</dd>
             <dt>Jam selesai</dt><dd>{{ $booking->end_at->format('H:i') }}@if($booking->extended_minutes) <small class="muted">(diperpanjang {{ $booking->extended_minutes }} menit)</small>@endif</dd>
+            <dt>Tujuan penggunaan</dt><dd>{{ $booking->purpose_label }}@if($booking->purpose === 'lainnya' && $booking->purpose_detail) <small class="muted">· {{ $booking->purpose_detail }}</small>@endif</dd>
             <dt>Status booking</dt><dd>{{ $booking->status_label }}</dd>
             @if($booking->checked_in_at)<dt>Check-in</dt><dd>{{ $booking->checked_in_at->format('H:i') }}</dd>@endif
             @if($booking->checked_out_at)<dt>Check-out</dt><dd>{{ $booking->checked_out_at->format('H:i') }}</dd>@endif

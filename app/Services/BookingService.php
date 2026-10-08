@@ -55,13 +55,20 @@ class BookingService
     /* ------------------------------------------------------------------
      |  Membuat booking
      | ------------------------------------------------------------------ */
-    public function create(User $user, Desk $desk, Carbon $start, int $duration): Booking
+    public function create(
+        User $user,
+        Desk $desk,
+        Carbon $start,
+        int $duration,
+        string $purpose,
+        ?string $purposeDetail = null,
+    ): Booking
     {
         $this->sync();
         $end = $start->copy()->addMinutes($duration);
         $this->validateWindow($start, $end, $duration);
 
-        return DB::transaction(function () use ($user, $desk, $start, $end) {
+        return DB::transaction(function () use ($user, $desk, $start, $end, $purpose, $purposeDetail) {
             // Kunci baris meja agar dua request bersamaan tidak lolos bentrok
             $locked = Desk::whereKey($desk->id)->lockForUpdate()->first();
 
@@ -84,8 +91,10 @@ class BookingService
                 'user_id'  => $user->id,
                 'desk_id'  => $locked->id,
                 'start_at' => $start,
-                'end_at'   => $end,
-                'status'   => Booking::BOOKED,
+                'end_at'        => $end,
+                'purpose'       => $purpose,
+                'purpose_detail'=> $purpose === 'lainnya' ? $purposeDetail : null,
+                'status'        => Booking::BOOKED,
             ]);
         });
     }

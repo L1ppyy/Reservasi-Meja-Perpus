@@ -53,4 +53,43 @@
         @endforeach
     </section>
 </div>
+
+
+<div class="grid-2 stagger">
+    <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1rem">
+            <div>
+                <h2>Tujuan penggunaan paling sering</h2>
+                <p class="muted" style="margin:.25rem 0 0">Berdasarkan booking yang valid pada periode ini.</p>
+            </div>
+            @if($purposeTotal > 0)
+                <span class="badge" style="white-space:nowrap">{{ $purposeTotal }} booking</span>
+            @endif
+        </div>
+        @php($maxPurpose = max(1, (int) $purposeStats->max('total')))
+        @forelse($purposeStats as $p)
+            <div class="bar-row" style="grid-template-columns:minmax(180px, 1.2fr) 1fr 90px">
+                <span title="{{ $p->label }}"><strong>{{ $p->label }}</strong></span>
+                <div class="bar"><i style="width: {{ round($p->total / $maxPurpose * 100) }}%"></i></div>
+                <span class="num muted" style="text-align:right">{{ $p->total }}×</span>
+            </div>
+        @empty
+            <div class="empty"><x-icon name="activity" :size="28"/><p>Belum ada data tujuan penggunaan pada periode ini.</p></div>
+        @endforelse
+    </section>
+
+    <section class="card">
+        <h2>Ringkasan tujuan</h2>
+        @forelse($purposeStats as $p)
+            @php($percent = $purposeTotal > 0 ? round($p->total / $purposeTotal * 100, 1) : 0)
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:.7rem 0;border-bottom:1px solid var(--border, #e5e7eb)">
+                <span>{{ $p->label }}</span>
+                <strong>{{ $percent }}%</strong>
+            </div>
+        @empty
+            <div class="empty"><p>Belum ada data.</p></div>
+        @endforelse
+    </section>
+</div>
+
 @endsection
