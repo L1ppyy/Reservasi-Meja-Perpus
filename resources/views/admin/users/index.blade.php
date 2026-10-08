@@ -1,16 +1,16 @@
 @extends('layouts.app')
 @section('title', 'Kelola Pengguna')
 @section('content')
-<div class="page-head"><div><h1>Kelola Pengguna</h1><span class="muted">Akun yang dinonaktifkan tidak bisa login.</span></div></div>
+<div class="page-head anim-in"><div><h1>Kelola pengguna</h1><span class="muted">Akun yang dinonaktifkan tidak bisa login.</span></div></div>
 
-<form method="GET" class="card">
+<form method="GET" class="card anim-in">
     <div class="row">
         <div><label for="q">Cari nama / email / ID anggota</label><input id="q" name="q" value="{{ request('q') }}"></div>
-        <button class="btn">Cari</button>
+        <button class="btn"><x-icon name="search" :size="16"/>Cari</button>
     </div>
 </form>
 
-<div class="card table-wrap">
+<div class="card table-wrap anim-in">
 <table>
     <tr><th>Nama</th><th>Email</th><th>ID Anggota</th><th>Booking</th><th>Terdaftar</th><th>Status</th><th></th></tr>
     @forelse($users as $u)
@@ -28,9 +28,9 @@
         </td>
     </tr>
     @empty
-    <tr><td colspan="7" class="muted">Belum ada pengguna.</td></tr>
+    <tr><td colspan="7"><div class="empty"><x-icon name="users" :size="28"/><p>Belum ada pengguna.</p></div></td></tr>
     @endforelse
 </table>
-<div style="margin-top:.8rem">{{ $users->links() }}</div>
+<div class="pagination-wrap">{{ $users->links() }}</div>
 </div>
 @endsection

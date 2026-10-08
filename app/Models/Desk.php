@@ -3,10 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class Desk extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = ['code', 'name', 'zone', 'capacity', 'is_active'];
 
     protected $casts = ['is_active' => 'boolean'];

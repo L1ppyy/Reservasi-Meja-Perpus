@@ -1,16 +1,16 @@
 @extends('layouts.app')
 @section('title', 'Laporan')
 @section('content')
-<div class="page-head">
-    <div><h1>Laporan Penggunaan Meja</h1>
+<div class="page-head anim-in">
+    <div><h1>Laporan penggunaan meja</h1>
     <span class="muted">Periode {{ $from->format('d/m/Y') }} – {{ $to->format('d/m/Y') }}</span></div>
-    <div class="no-print">
-        <a class="btn ghost" href="{{ route('admin.reports.export', request()->only('from', 'to')) }}">⬇️ Export Excel (CSV)</a>
-        <button class="btn" onclick="window.print()">🖨️ Cetak / Simpan PDF</button>
+    <div class="actions no-print">
+        <a class="btn ghost" href="{{ route('admin.reports.export', request()->only('from', 'to')) }}"><x-icon name="download" :size="16"/>Export Excel (CSV)</a>
+        <button class="btn" onclick="window.print()"><x-icon name="print" :size="16"/>Cetak / Simpan PDF</button>
     </div>
 </div>
 
-<form method="GET" class="card no-print">
+<form method="GET" class="card no-print anim-in">
     <div class="row">
         <div><label for="from">Dari</label><input id="from" type="date" name="from" value="{{ $from->toDateString() }}"></div>
         <div><label for="to">Sampai</label><input id="to" type="date" name="to" value="{{ $to->toDateString() }}"></div>
@@ -18,26 +18,26 @@
     </div>
 </form>
 
-<div class="stats">
-    <div class="stat"><b>{{ $totalBookings }}</b><span>Jumlah booking</span></div>
-    <div class="stat s-busy"><b>{{ $sessions }}</b><span>Jumlah penggunaan meja (check-in)</span></div>
-    <div class="stat s-ok"><b>{{ number_format($usedMinutes / 60, 1, ',', '.') }}</b><span>Total jam pemakaian</span></div>
-    <div class="stat s-warn"><b>{{ $byStatus['no_show'] ?? 0 }}</b><span>Tidak hadir</span></div>
-    <div class="stat s-book"><b>{{ $byStatus['cancelled'] ?? 0 }}</b><span>Dibatalkan</span></div>
+<div class="stats stagger">
+    <div class="stat"><div class="top"><span class="ico-wrap"><x-icon name="calendar" :size="17"/></span></div><b>{{ $totalBookings }}</b><span>Jumlah booking</span></div>
+    <div class="stat s-busy"><div class="top"><span class="ico-wrap"><x-icon name="activity" :size="17"/></span></div><b>{{ $sessions }}</b><span>Jumlah penggunaan meja</span></div>
+    <div class="stat s-ok"><div class="top"><span class="ico-wrap"><x-icon name="clock" :size="17"/></span></div><b>{{ number_format($usedMinutes / 60, 1, ',', '.') }}</b><span>Total jam pemakaian</span></div>
+    <div class="stat s-warn"><div class="top"><span class="ico-wrap"><x-icon name="alert" :size="17"/></span></div><b>{{ $byStatus['no_show'] ?? 0 }}</b><span>Tidak hadir</span></div>
+    <div class="stat s-book"><div class="top"><span class="ico-wrap"><x-icon name="x" :size="17"/></span></div><b>{{ $byStatus['cancelled'] ?? 0 }}</b><span>Dibatalkan</span></div>
 </div>
 
-<div class="grid-2">
+<div class="grid-2 stagger">
     <section class="card">
         <h2>Meja paling sering digunakan</h2>
         @php($maxDesk = max(1, (int) $topDesks->max('total')))
         @forelse($topDesks as $t)
-            <div class="bar-row" style="grid-template-columns:90px 1fr 110px">
+            <div class="bar-row" style="grid-template-columns:90px 1fr 120px">
                 <span><strong>{{ $t->code }}</strong></span>
                 <div class="bar"><i style="width: {{ round($t->total / $maxDesk * 100) }}%"></i></div>
-                <span class="mono">{{ $t->total }}× · {{ round($t->minutes / 60, 1) }} jam</span>
+                <span class="num muted">{{ $t->total }}× · {{ round($t->minutes / 60, 1) }}j</span>
             </div>
         @empty
-            <p class="muted">Belum ada data pemakaian pada periode ini.</p>
+            <div class="empty"><x-icon name="desks" :size="28"/><p>Belum ada data pemakaian pada periode ini.</p></div>
         @endforelse
     </section>
 
@@ -46,25 +46,11 @@
         @php($maxHour = max(1, max($busiest ?: [0])))
         @foreach($busiest as $h => $n)
             <div class="bar-row">
-                <span class="mono">{{ str_pad($h, 2, '0', STR_PAD_LEFT) }}:00</span>
+                <span class="num">{{ str_pad($h, 2, '0', STR_PAD_LEFT) }}:00</span>
                 <div class="bar"><i style="width: {{ round($n / $maxHour * 100) }}%"></i></div>
-                <span class="mono">{{ $n }}</span>
+                <span class="num muted">{{ $n }}</span>
             </div>
         @endforeach
-    </section>
-
-    <section class="card" style="margin-top:1rem">
-        <h2>Tujuan penggunaan meja</h2>
-        @php($maxPurpose = max(1, (int) $purposeCounts->max('total')))
-        @forelse($purposeCounts as $p)
-            <div class="bar-row" style="grid-template-columns:220px 1fr 60px">
-                <span>{{ \App\Models\Booking::PURPOSES[$p->purpose] ?? $p->purpose }}</span>
-                <div class="bar"><i style="width: {{ round($p->total / $maxPurpose * 100) }}%"></i></div>
-                <span class="mono">{{ $p->total }}</span>
-            </div>
-        @empty
-            <p class="muted">Belum ada data tujuan penggunaan pada periode ini.</p>
-        @endforelse
     </section>
 </div>
 @endsection

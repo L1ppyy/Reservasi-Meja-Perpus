@@ -1,20 +1,25 @@
 @extends('layouts.app')
 @section('title', 'Denah Meja')
 @section('content')
-<div class="page-head">
+<div class="page-head anim-in">
     <div>
-        <h1>Denah & Status Meja</h1>
-        <span class="muted">Diperbarui otomatis. Klik meja untuk memesan.</span>
+        <h1>Denah &amp; status meja</h1>
+        <span class="muted">Diperbarui otomatis setiap 10 detik. Klik meja untuk memesan.</span>
     </div>
-    <a class="btn" href="{{ route('bookings.create') }}">+ Booking Meja</a>
+    <div class="actions">
+        <a class="btn" href="{{ route('bookings.create') }}"><x-icon name="plus" :size="16"/>Booking meja</a>
+    </div>
 </div>
 
-<div class="legend">
-    <span>🟢 Tersedia</span><span>🔴 Sedang digunakan</span><span>🔵 Sudah dibooking</span><span>🟡 Hampir selesai</span>
+<div class="legend anim-in">
+    <span><span class="dot available"></span>Tersedia</span>
+    <span><span class="dot in_use"></span>Sedang digunakan</span>
+    <span><span class="dot booked"></span>Sudah dibooking</span>
+    <span><span class="dot almost"></span>Hampir selesai</span>
 </div>
 
 @if($mine->count())
-<section class="card">
+<section class="card anim-in">
     <h2>Booking Anda</h2>
     <div class="table-wrap"><table>
         <tr><th>Meja</th><th>Tanggal</th><th>Waktu</th><th>Status</th><th></th></tr>

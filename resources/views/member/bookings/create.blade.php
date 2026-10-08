@@ -1,11 +1,11 @@
 @extends('layouts.app')
 @section('title', 'Booking Meja')
 @section('content')
-<div class="page-head">
-    <div><h1>Booking Meja</h1><span class="muted">Jam operasional {{ $openTime }}–{{ $closeTime }}. Jam yang bentrok otomatis dinonaktifkan.</span></div>
+<div class="page-head anim-in">
+    <div><h1>Booking meja</h1><span class="muted">Jam operasional {{ $openTime }}–{{ $closeTime }}. Jam yang bentrok otomatis dinonaktifkan.</span></div>
 </div>
 
-<form method="POST" action="{{ route('bookings.store') }}" class="card" id="bk-form">
+<form method="POST" action="{{ route('bookings.store') }}" class="card anim-in" id="bk-form">
     @csrf
     <div class="row">
         <div>
@@ -39,27 +39,11 @@
         </div>
     </div>
 
-    <div style="margin-top:1rem">
-        <label for="purpose">Tujuan penggunaan meja</label>
-        <select id="purpose" name="purpose" required>
-            <option value="">Pilih tujuan penggunaan…</option>
-            @foreach(\App\Models\Booking::PURPOSES as $value => $label)
-                <option value="{{ $value }}" @selected(old('purpose') === $value)>{{ $label }}</option>
-            @endforeach
-        </select>
-        <small class="muted">Pilih tujuan agar perpustakaan dapat memahami kebutuhan penggunaan meja.</small>
-    </div>
+    <label>Pilih jam mulai</label>
+    <div id="slots" class="slots" aria-live="polite"><div class="slot-skel"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <p class="muted" id="slot-note" style="margin:.6rem 0 0"></p>
 
-    <div id="purpose-detail-wrap" style="margin-top:.8rem; display:none">
-        <label for="purpose_detail">Keterangan keperluan lainnya</label>
-        <input id="purpose_detail" type="text" name="purpose_detail" maxlength="150" value="{{ old('purpose_detail') }}" placeholder="Contoh: membaca dokumen penelitian">
-    </div>
-
-    <label style="margin-top:1rem">Pilih jam mulai</label>
-    <div id="slots" class="slots" aria-live="polite"><span class="muted">Memuat jam tersedia…</span></div>
-    <p class="muted" id="slot-note" style="margin:.5rem 0 0"></p>
-
-    <p style="margin-top:1.2rem"><button class="btn" id="submit-btn">Booking Sekarang</button></p>
+    <p style="margin-top:1.3rem"><button class="btn" id="submit-btn"><x-icon name="calendar" :size="16"/>Booking sekarang</button></p>
 </form>
 @endsection
 
@@ -67,16 +51,14 @@
 <script>
 (function () {
     const deskEl = document.getElementById('desk_id'), dateEl = document.getElementById('date'),
-          durEl = document.getElementById('duration'), purposeEl = document.getElementById('purpose'),
-          purposeDetailWrap = document.getElementById('purpose-detail-wrap'), purposeDetailEl = document.getElementById('purpose_detail'),
-          box = document.getElementById('slots'),
+          durEl = document.getElementById('duration'), box = document.getElementById('slots'),
           note = document.getElementById('slot-note');
     const oldTime = @json(old('start_time'));
     let chosen = oldTime, seq = 0;
 
     async function loadSlots() {
         const my = ++seq;
-        box.innerHTML = '<span class="muted">Memuat jam tersedia…</span>'; note.textContent = '';
+        box.innerHTML = '<div class="slot-skel"><i></i><i></i><i></i><i></i><i></i><i></i></div>'; note.textContent = '';
         const url = @json(url('/api/desks')) + '/' + deskEl.value + '/slots?date=' + dateEl.value + '&duration=' + durEl.value;
         try {
             const r = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
@@ -94,15 +76,6 @@
             box.innerHTML = '<span class="muted">Gagal memuat jam. Muat ulang halaman.</span>';
         }
     }
-    function togglePurposeDetail() {
-        const show = purposeEl.value === 'lainnya';
-        purposeDetailWrap.style.display = show ? '' : 'none';
-        purposeDetailEl.required = show;
-        if (!show) purposeDetailEl.value = '';
-    }
-
-    purposeEl.addEventListener('change', togglePurposeDetail);
-    togglePurposeDetail();
     [deskEl, dateEl, durEl].forEach(el => el.addEventListener('change', loadSlots));
     loadSlots();
 })();

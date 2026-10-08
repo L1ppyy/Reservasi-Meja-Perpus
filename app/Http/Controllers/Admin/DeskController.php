@@ -68,6 +68,33 @@ class DeskController extends Controller
         return back()->with('success', "Meja {$desk->code} diaktifkan kembali.");
     }
 
+    /**
+     * Hapus meja secara permanen dari daftar kelola meja.
+     * Memakai soft-delete: baris di database tidak benar-benar dibuang,
+     * supaya riwayat booking & laporan untuk meja ini tetap akurat.
+     * QR Code meja yang sudah dihapus otomatis tidak berlaku lagi.
+     */
+    public function destroy(Desk $desk, BookingService $service)
+    {
+        $service->sync();
+
+        if (Booking::where('desk_id', $desk->id)->where('status', Booking::ACTIVE)->exists()) {
+            return back()->withErrors(['desk' => "Meja {$desk->code} sedang digunakan pengunjung. Tunggu sampai sesi selesai sebelum menghapus."]);
+        }
+
+        // Booking mendatang di meja ini dibatalkan otomatis, sama seperti saat nonaktifkan
+        $future = Booking::where('desk_id', $desk->id)->where('status', Booking::BOOKED)->get();
+        foreach ($future as $b) {
+            $service->cancel($b, 'admin', 'Meja dihapus oleh admin');
+        }
+
+        $code = $desk->code;
+        $desk->delete();
+
+        return redirect()->route('admin.desks.index')->with('success',
+            "Meja {$code} berhasil dihapus." . ($future->count() ? " {$future->count()} booking mendatang dibatalkan." : ''));
+    }
+
     public function qr(Desk $desk)
     {
         return view('admin.desks.qr-sheet', ['desks' => collect([$desk])]);

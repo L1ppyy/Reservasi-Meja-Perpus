@@ -1,12 +1,12 @@
 @extends('layouts.app')
 @section('title', 'Detail Booking')
 @section('content')
-<div class="page-head">
-    <div><h1>Detail Booking</h1><span class="muted mono">{{ $booking->code }}</span></div>
+<div class="page-head anim-in">
+    <div><h1>Detail booking</h1><span class="muted num">{{ $booking->code }}</span></div>
     <span class="badge badge-{{ $booking->status }}">{{ $booking->status_label }}</span>
 </div>
 
-<div class="grid-2">
+<div class="grid-2 stagger">
     <section class="card">
         <h2>Informasi</h2>
         <dl class="detail">
@@ -14,7 +14,6 @@
             <dt>Tanggal</dt><dd>{{ $booking->start_at->format('d/m/Y') }}</dd>
             <dt>Jam mulai</dt><dd>{{ $booking->start_at->format('H:i') }}</dd>
             <dt>Jam selesai</dt><dd>{{ $booking->end_at->format('H:i') }}@if($booking->extended_minutes) <small class="muted">(diperpanjang {{ $booking->extended_minutes }} menit)</small>@endif</dd>
-            <dt>Tujuan penggunaan</dt><dd>{{ $booking->purpose_label }}@if($booking->purpose === 'lainnya' && $booking->purpose_detail) <small class="muted"><br>{{ $booking->purpose_detail }}</small>@endif</dd>
             <dt>Status booking</dt><dd>{{ $booking->status_label }}</dd>
             @if($booking->checked_in_at)<dt>Check-in</dt><dd>{{ $booking->checked_in_at->format('H:i') }}</dd>@endif
             @if($booking->checked_out_at)<dt>Check-out</dt><dd>{{ $booking->checked_out_at->format('H:i') }}</dd>@endif
@@ -25,7 +24,7 @@
     <section class="card">
     @if($booking->status === 'active')
         <h2>⏱️ Sisa waktu</h2>
-        <div class="big-count mono" data-countdown="{{ $booking->end_at->toIso8601String() }}">--:--:--</div>
+        <div class="big-count num" data-countdown="{{ $booking->end_at->toIso8601String() }}">--:--:--</div>
         <p class="muted" style="text-align:center;margin-top:0">Notifikasi muncul 15 menit, 5 menit, dan saat waktu habis.</p>
 
         <h3>Perpanjang waktu</h3>
@@ -40,9 +39,9 @@
         @php($blocked = collect($extendOptions)->filter()->first())
         @if($blocked)<p class="muted"><small>Perpanjangan terbatas: {{ $blocked }}</small></p>@endif
 
-        <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
+        <hr style="border:0;border-top:1px solid var(--line);margin:1.1rem 0">
         <form method="POST" action="{{ route('bookings.checkout', $booking) }}" onsubmit="return confirm('Selesai lebih awal dan check-out sekarang?')">
-            @csrf<button class="btn danger">Check-out (selesai lebih awal)</button>
+            @csrf<button class="btn danger block">Check-out (selesai lebih awal)</button>
         </form>
 
     @elseif($booking->status === 'booked')
@@ -53,9 +52,9 @@
             <li>Sistem memastikan Anda memang pemilik booking meja ini, lalu waktu mulai berjalan.</li>
         </ol>
         <p class="muted"><small>Batas check-in {{ $booking->start_at->copy()->addMinutes(config('library.checkin_grace'))->format('H:i') }}. Lewat dari itu booking dianggap tidak hadir dan meja dilepas.</small></p>
-        <a class="btn" href="{{ route('scan') }}">📷 Scan QR Meja</a>
-        <form class="inline" method="POST" action="{{ route('bookings.cancel', $booking) }}" onsubmit="return confirm('Batalkan booking ini?')">
-            @csrf<button class="btn ghost">Batalkan booking</button>
+        <a class="btn block" href="{{ route('scan') }}"><x-icon name="qr" :size="16"/>Scan QR meja</a>
+        <form class="inline" method="POST" action="{{ route('bookings.cancel', $booking) }}" onsubmit="return confirm('Batalkan booking ini?')" style="display:block;margin-top:.6rem">
+            @csrf<button class="btn ghost block">Batalkan booking</button>
         </form>
     @else
         <h2>Sesi {{ strtolower($booking->status_label) }}</h2>

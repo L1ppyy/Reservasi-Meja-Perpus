@@ -1,12 +1,12 @@
 @extends('layouts.app')
 @section('title', 'Riwayat Booking')
 @section('content')
-<div class="page-head">
-    <div><h1>Riwayat Booking</h1><span class="muted">Semua booking Anda sebelumnya.</span></div>
-    <a class="btn" href="{{ route('bookings.create') }}">+ Booking Meja</a>
+<div class="page-head anim-in">
+    <div><h1>Riwayat booking</h1><span class="muted">Semua booking Anda sebelumnya.</span></div>
+    <div class="actions"><a class="btn" href="{{ route('bookings.create') }}"><x-icon name="plus" :size="16"/>Booking meja</a></div>
 </div>
 
-<form method="GET" class="card no-print">
+<form method="GET" class="card no-print anim-in">
     <div class="row">
         <div>
             <label for="status">Filter status</label>
@@ -20,14 +20,13 @@
     </div>
 </form>
 
-<div class="card table-wrap">
+<div class="card table-wrap anim-in">
     <table>
-        <tr><th>Kode</th><th>Meja</th><th>Tujuan</th><th>Tanggal</th><th>Mulai</th><th>Selesai</th><th>Status</th><th></th></tr>
+        <tr><th>Kode</th><th>Meja</th><th>Tanggal</th><th>Mulai</th><th>Selesai</th><th>Status</th><th></th></tr>
         @forelse($bookings as $b)
         <tr>
-            <td class="mono">{{ $b->code }}</td>
+            <td class="num">{{ $b->code }}</td>
             <td><strong>{{ $b->desk->code }}</strong></td>
-            <td>{{ $b->purpose_label }}@if($b->purpose === 'lainnya' && $b->purpose_detail)<br><small class="muted">{{ $b->purpose_detail }}</small>@endif</td>
             <td>{{ $b->start_at->format('d/m/Y') }}</td>
             <td>{{ $b->start_at->format('H:i') }}</td>
             <td>{{ $b->end_at->format('H:i') }}@if($b->extended_minutes) <small class="muted">(+{{ $b->extended_minutes }} mnt)</small>@endif</td>
@@ -35,9 +34,9 @@
             <td><a class="btn sm ghost" href="{{ route('bookings.show', $b) }}">Detail</a></td>
         </tr>
         @empty
-        <tr><td colspan="8" class="muted">Belum ada booking.</td></tr>
+        <tr><td colspan="7"><div class="empty"><x-icon name="calendar" :size="30"/><p>Belum ada booking.</p></div></td></tr>
         @endforelse
     </table>
-    <div style="margin-top:.8rem">{{ $bookings->links() }}</div>
+    <div class="pagination-wrap">{{ $bookings->links() }}</div>
 </div>
 @endsection

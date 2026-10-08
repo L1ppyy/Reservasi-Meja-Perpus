@@ -1,9 +1,9 @@
 @extends('layouts.app')
 @section('title', $desk->exists ? 'Edit Meja' : 'Tambah Meja')
 @section('content')
-<div class="page-head"><h1>{{ $desk->exists ? 'Edit Meja ' . $desk->code : 'Tambah Meja' }}</h1></div>
+<div class="page-head anim-in"><h1>{{ $desk->exists ? 'Edit meja ' . $desk->code : 'Tambah meja' }}</h1></div>
 
-<form class="card" style="max-width:560px" method="POST"
+<form class="card anim-in" style="max-width:560px" method="POST"
       action="{{ $desk->exists ? route('admin.desks.update', $desk) : route('admin.desks.store') }}">
     @csrf
     @if($desk->exists) @method('PUT') @endif
@@ -27,7 +27,7 @@
     <label for="capacity">Kapasitas (orang)</label>
     <input id="capacity" type="number" name="capacity" min="1" max="20" value="{{ old('capacity', $desk->capacity) }}" required>
 
-    <p style="margin-top:1.2rem">
+    <p style="margin-top:1.3rem">
         <button class="btn">Simpan</button>
         <a class="btn ghost" href="{{ route('admin.desks.index') }}">Batal</a>
     </p>

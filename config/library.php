@@ -7,7 +7,7 @@
 return [
     // Daftar zona / ruang baca. Urutan di sini = urutan tampil di denah.
     'zones' => [
-        'Ruang Baca R.A Lasminingrat',
+        'Ruang Baca Lasminingrat',
         'Ruang Baca Saleh Danasmita',
         'Ruang Referensi',
         'Ruang Multimedia',
@@ -15,14 +15,14 @@ return [
 
     // Jam operasional (format 24 jam) & hari buka (0 = Minggu, 1 = Senin, ... 6 = Sabtu)
     'open_time'  => env('LIB_OPEN_TIME', '08:00'),
-    'close_time' => env('LIB_CLOSE_TIME', '15:00'),
+    'close_time' => env('LIB_CLOSE_TIME', '16:00'),
     'open_days'  => [1, 2, 3, 4, 5, 6],
 
     // Jam mulai booking hanya boleh kelipatan menit ini
     'slot_minutes' => 30,
 
     // Pilihan durasi booking (menit)
-    'durations' => [30, 60, 90, 120],
+    'durations' => [30, 60, 90, 120, 180, 240],
 
     // Maksimal berapa hari ke depan booking boleh dibuat
     'max_advance_days' => 7,
@@ -42,6 +42,6 @@ return [
     'booked_horizon' => 60,
 
     // Perpanjangan waktu
-    'extend_options'      => [15, 30,],
+    'extend_options'      => [15, 30, 60],
     'max_total_duration'  => 360, // total durasi satu sesi (menit) termasuk perpanjangan
 ];

@@ -72,6 +72,7 @@ Route::middleware(['auth', EnsureAccountActive::class, EnsureAdmin::class])
         Route::put('/meja/{desk}', [AdminDeskController::class, 'update'])->name('desks.update');
         Route::get('/meja/{desk}/qr', [AdminDeskController::class, 'qr'])->name('desks.qr');
         Route::post('/meja/{desk}/toggle', [AdminDeskController::class, 'toggle'])->name('desks.toggle');
+        Route::delete('/meja/{desk}', [AdminDeskController::class, 'destroy'])->name('desks.destroy');
 
         Route::get('/booking', [AdminBookingController::class, 'index'])->name('bookings.index');
         Route::post('/booking/{booking}/batal', [AdminBookingController::class, 'cancel'])->name('bookings.cancel');

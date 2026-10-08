@@ -1,57 +1,26 @@
-@extends('layouts.app')
+@extends('layouts.guest')
 @section('title', 'Masuk')
 @section('content')
-<div class="auth-page">
-    <div class="auth-shell">
-        <div class="auth-brand">
-            <div class="auth-logo-wrap">
-                <img src="{{ asset('images/perpus-logo.png') }}" alt="Logo Reservasi Meja Perpustakaan Kota Bogor" class="auth-logo">
-            </div>
-            <div class="auth-brand-text">
-                <h1>Reservasi Meja</h1>
-                <p>Perpustakaan Kota Bogor</p>
-            </div>
-        </div>
+<h1>Selamat datang kembali</h1>
+<p class="lead">Masuk untuk melihat denah meja dan membuat booking.</p>
 
-        <div class="auth-card">
-            <div class="auth-heading">
-                <span class="auth-eyebrow">SELAMAT DATANG</span>
-                <h2>Masuk ke akun Anda</h2>
-                <p>Silakan masuk untuk melakukan reservasi meja perpustakaan.</p>
-            </div>
+<form method="POST" action="{{ route('login') }}">
+    @csrf
+    <label for="login">Email atau ID anggota</label>
+    <input id="login" name="login" value="{{ old('login') }}" autocomplete="username" required autofocus placeholder="nama@email.com atau AGT0001">
 
-            <form method="POST" action="{{ route('login') }}" class="auth-form">
-                @csrf
+    <label for="password">Password</label>
+    <input id="password" type="password" name="password" autocomplete="current-password" required placeholder="••••••••">
 
-                <div class="form-group">
-                    <label for="login">Email atau ID anggota</label>
-                    <div class="input-wrap">
-                        <span class="input-icon" aria-hidden="true">@</span>
-                        <input id="login" name="login" value="{{ old('login') }}" autocomplete="username" placeholder="Masukkan email atau ID anggota" required autofocus>
-                    </div>
-                </div>
+    <label class="check" style="margin-top:.9rem"><input type="checkbox" name="remember" value="1"> Ingat saya</label>
 
-                <div class="form-group">
-                    <label for="password">Password</label>
-                    <div class="input-wrap">
-                        <span class="input-icon" aria-hidden="true">●</span>
-                        <input id="password" type="password" name="password" autocomplete="current-password" placeholder="Masukkan password" required>
-                    </div>
-                </div>
+    <button class="btn block" style="margin-top:1.3rem">Masuk</button>
+</form>
 
-                <div class="auth-options">
-                    <label class="check"><input type="checkbox" name="remember" value="1"> <span>Ingat saya</span></label>
-                </div>
-
-                <button class="btn auth-submit" type="submit">Masuk ke Sistem</button>
-            </form>
-
-            <div class="auth-divider"><span>atau</span></div>
-
-            <p class="auth-register">Belum memiliki akun? <a href="{{ route('register') }}">Daftar sekarang</a></p>
-        </div>
-
-        <p class="auth-footer">Sistem Reservasi &amp; Monitoring Meja · Perpustakaan Kota Bogor</p>
-    </div>
+<div class="demo-creds">
+    <b>Contoh akun admin:</b> admin@perpus.test / admin12345<br>
+    <b>Contoh akun pengunjung:</b> member@perpus.test / member12345
 </div>
+
+<p class="fp-foot">Belum punya akun? <a href="{{ route('register') }}">Daftar sekarang</a></p>
 @endsection

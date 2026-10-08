@@ -1,5 +1,5 @@
 /* Reservasi Meja — Perpustakaan Kota Bogor
-   Countdown, polling status meja, dan notifikasi waktu. */
+   Countdown, polling status meja, notifikasi, dan util UI kecil. */
 (function () {
   'use strict';
 
@@ -28,6 +28,15 @@
         el.classList.toggle('danger', rem <= 300);
       }
     });
+    // demo statis di halaman login (angka mundur dekoratif, tidak terhubung ke server)
+    document.querySelectorAll('[data-demo-seconds]').forEach(el => {
+      let left = parseInt(el.dataset.demoSeconds, 10);
+      if (isNaN(left)) return;
+      left -= 1; if (left < 0) left = parseInt(el.dataset.demoReset || el.dataset.demoSeconds, 10);
+      el.dataset.demoReset = el.dataset.demoSeconds;
+      el.dataset.demoSeconds = left;
+      el.textContent = fmt(left, true);
+    });
     checkNotify();
     updateBar();
   }
@@ -39,14 +48,14 @@
   function deskCard(d, opts) {
     let info;
     if (d.status === 'available') info = d.next_at ? 'Booking berikutnya ' + esc(d.next_at) : 'Siap dipakai';
-    else if (d.status === 'in_use') info = 'Sisa <b class="mono" data-countdown="' + d.ends_at + '"></b>';
-    else if (d.status === 'almost') info = 'Sisa <b class="mono" data-short data-countdown="' + d.ends_at + '"></b>';
+    else if (d.status === 'in_use') info = 'Sisa <b class="num" data-countdown="' + d.ends_at + '"></b>';
+    else if (d.status === 'almost') info = 'Sisa <b class="num" data-short data-countdown="' + d.ends_at + '"></b>';
     else info = d.pending ? 'Menunggu check-in (' + esc(d.starts_at) + ')' : 'Booking ' + esc(d.starts_at);
 
     return '<a class="desk s-' + d.status + '" href="' + opts.bookUrl + '?desk=' + d.id + '" title="Klik untuk booking meja ini">' +
-      '<div class="code"><span>' + esc(d.code) + '</span><span>' + ICON[d.status] + '</span></div>' +
-      '<div class="cap">' + esc(d.capacity) + ' orang</div>' +
-      '<div class="info"><strong>' + LABEL[d.status] + '</strong><br>' + info + '</div></a>';
+      '<div class="code"><span>' + esc(d.code) + '</span><span class="dot ' + d.status + '"></span></div>' +
+      '<div class="info"><strong>' + LABEL[d.status] + '</strong>' + info + '</div>' +
+      '<div class="cap">👤 ' + esc(d.capacity) + ' orang</div></a>';
   }
 
   function renderBoard(el, payload, opts) {
@@ -54,8 +63,9 @@
     const groups = {};
     payload.desks.forEach(d => (groups[d.zone] = groups[d.zone] || []).push(d));
     const html = Object.keys(groups).map(z =>
-      '<h3 class="zone">' + esc(z) + '</h3><div class="desk-grid">' + groups[z].map(d => deskCard(d, opts)).join('') + '</div>').join('');
-    el.innerHTML = html || '<p class="muted">Belum ada meja aktif.</p>';
+      '<h3 class="zone">' + esc(z) + ' <span class="count">' + groups[z].length + ' meja</span></h3>' +
+      '<div class="desk-grid stagger">' + groups[z].map(d => deskCard(d, opts)).join('') + '</div>').join('');
+    el.innerHTML = html || '<div class="empty">Belum ada meja aktif.</div>';
     tick();
   }
 
@@ -63,19 +73,23 @@
     setServerTime(payload.server_time);
     const rows = payload.desks.map(d => {
       let text;
-      if (d.status === 'available') text = 'Tersedia' + (d.next_at ? ' · booking berikutnya ' + esc(d.next_at) : '');
-      else if (d.status === 'in_use') text = 'Digunakan - <b class="mono" data-countdown="' + d.ends_at + '"></b>';
-      else if (d.status === 'almost') text = 'Sisa <b class="mono" data-short data-countdown="' + d.ends_at + '"></b>';
+      if (d.status === 'available') text = 'Tersedia' + (d.next_at ? ' · booking berikutnya <b>' + esc(d.next_at) + '</b>' : '');
+      else if (d.status === 'in_use') text = 'Digunakan — <b class="num" data-countdown="' + d.ends_at + '"></b>';
+      else if (d.status === 'almost') text = 'Hampir selesai — sisa <b class="num" data-short data-countdown="' + d.ends_at + '"></b>';
       else text = d.pending ? 'Menunggu check-in (' + esc(d.starts_at) + ')' : 'Booking ' + esc(d.starts_at);
-      return '<div class="mon-row s-' + d.status + '"><b class="c">' + esc(d.code.toUpperCase()) + '</b>' +
-        '<span class="t">' + ICON[d.status] + ' ' + text + '</span>' +
+      return '<div class="mon-row s-' + d.status + '"><b class="c">' + ICON[d.status] + ' ' + esc(d.code.toUpperCase()) + '</b>' +
+        '<span class="t">' + text + '</span>' +
         '<span class="muted">' + esc(d.user || '') + '</span></div>';
     }).join('');
-    el.innerHTML = rows || '<p class="muted">Belum ada meja aktif.</p>';
+    el.innerHTML = rows || '<div class="empty">Belum ada meja aktif.</div>';
 
     const c = k => payload.desks.filter(d => d.status === k).length;
     const sum = document.getElementById('mon-summary');
-    if (sum) sum.textContent = '🟢 ' + c('available') + '  🔴 ' + (c('in_use')) + '  🟡 ' + c('almost') + '  🔵 ' + c('booked');
+    if (sum) sum.innerHTML =
+      '<span class="chip">🟢 ' + c('available') + ' Tersedia</span>' +
+      '<span class="chip">🔴 ' + c('in_use') + ' Digunakan</span>' +
+      '<span class="chip">🟡 ' + c('almost') + ' Hampir selesai</span>' +
+      '<span class="chip">🔵 ' + c('booked') + ' Dibooking</span>';
     tick();
   }
 
@@ -107,7 +121,7 @@
     t.className = 'toast' + (danger ? ' danger' : '');
     t.textContent = msg;
     box.appendChild(t);
-    setTimeout(() => t.remove(), 12000);
+    setTimeout(() => { t.style.transition = 'opacity .25s,transform .25s'; t.style.opacity = '0'; t.style.transform = 'translateX(12px)'; setTimeout(() => t.remove(), 260); }, 12000);
   }
 
   function beep() {
@@ -140,20 +154,20 @@
     notify(last.msg, last.danger);
   }
 
-  /* ---------- bar sesi aktif (semua halaman pengunjung) ---------- */
+  /* ---------- pill sesi aktif (semua halaman pengunjung) ---------- */
   function updateBar() {
-    const bar = document.getElementById('active-bar');
+    const bar = document.getElementById('session-pill');
     if (!bar) return;
     if (!active) { bar.hidden = true; return; }
     const rem = (new Date(active.end_at).getTime() - nowMs()) / 1000;
     if (rem <= -5) { active = null; bar.hidden = true; return; }
     bar.hidden = false;
-    bar.classList.toggle('warn', rem > 300 && rem <= 900);
-    document.getElementById('ab-desk').textContent = active.desk;
-    document.getElementById('ab-time').textContent = fmt(rem);
-    document.getElementById('ab-link').href = active.url;
-    const nb = document.getElementById('ab-notif');
-    nb.hidden = !('Notification' in window) || Notification.permission !== 'default';
+    bar.classList.toggle('warn', rem > 0 && rem <= 900);
+    document.getElementById('sp-desk').textContent = active.desk;
+    document.getElementById('sp-time').textContent = fmt(rem);
+    document.getElementById('sp-link').href = active.url;
+    const nb = document.getElementById('sp-notif');
+    if (nb) nb.hidden = !('Notification' in window) || Notification.permission !== 'default';
   }
 
   async function pollMine() {
@@ -168,14 +182,46 @@
     } catch (e) {}
   }
 
+  /* ---------- sidebar admin (mobile) ---------- */
+  function initSidebar() {
+    const side = document.getElementById('side'), scrim = document.getElementById('scrim');
+    const toggles = document.querySelectorAll('[data-side-toggle]');
+    if (!side || !toggles.length) return;
+    const open = () => { side.classList.add('open'); scrim.classList.add('show'); };
+    const close = () => { side.classList.remove('open'); scrim.classList.remove('show'); };
+    toggles.forEach(b => b.addEventListener('click', () => side.classList.contains('open') ? close() : open()));
+    scrim.addEventListener('click', close);
+  }
+
+  /* ---------- ripple halus pada tombol .btn ---------- */
+  function initRipple() {
+    document.addEventListener('click', e => {
+      const btn = e.target.closest('.btn');
+      if (!btn) return;
+      const r = document.createElement('span');
+      const rect = btn.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height);
+      r.style.cssText = 'position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.35);' +
+        'width:' + size + 'px;height:' + size + 'px;left:' + (e.clientX - rect.left - size / 2) + 'px;top:' + (e.clientY - rect.top - size / 2) + 'px;' +
+        'transform:scale(0);opacity:1;transition:transform .5s ease,opacity .6s ease';
+      if (getComputedStyle(btn).position === 'static') btn.style.position = 'relative';
+      btn.style.overflow = 'hidden';
+      btn.appendChild(r);
+      requestAnimationFrame(() => { r.style.transform = 'scale(1.6)'; r.style.opacity = '0'; });
+      setTimeout(() => r.remove(), 650);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     setInterval(tick, 1000);
     tick();
+    initSidebar();
+    initRipple();
 
     if (document.body.dataset.member === '1') {
       pollMine();
       setInterval(pollMine, 20000);
-      const nb = document.getElementById('ab-notif');
+      const nb = document.getElementById('sp-notif');
       if (nb) nb.addEventListener('click', () => Notification.requestPermission().then(updateBar));
     }
   });

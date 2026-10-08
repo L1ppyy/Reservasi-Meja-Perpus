@@ -1,9 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Kelola Booking')
 @section('content')
-<div class="page-head"><div><h1>Kelola Booking</h1><span class="muted">Lihat, filter, dan batalkan booking bila perlu.</span></div></div>
+<div class="page-head anim-in"><div><h1>Kelola booking</h1><span class="muted">Lihat, filter, dan batalkan booking bila perlu.</span></div></div>
 
-<form method="GET" class="card">
+<form method="GET" class="card anim-in">
     <div class="row">
         <div><label for="date">Tanggal <small class="muted">(kosongkan = semua)</small></label>
             <input id="date" type="date" name="date" value="{{ $date }}"></div>
@@ -16,21 +16,20 @@
             </select></div>
         <div><label for="q">Cari</label>
             <input id="q" name="q" value="{{ request('q') }}" placeholder="kode, meja, nama, ID anggota"></div>
-        <button class="btn">Terapkan</button>
+        <button class="btn"><x-icon name="search" :size="16"/>Terapkan</button>
     </div>
 </form>
 
-<div class="card table-wrap">
+<div class="card table-wrap anim-in">
 <table>
-    <tr><th>Kode</th><th>Meja</th><th>Pengunjung</th><th>Tujuan</th><th>Tanggal</th><th>Waktu</th><th>Status</th><th></th></tr>
+    <tr><th>Kode</th><th>Meja</th><th>Pengunjung</th><th>Tanggal</th><th>Waktu</th><th>Status</th><th></th></tr>
     @forelse($bookings as $b)
     <tr>
-        <td class="mono">{{ $b->code }}</td>
+        <td class="num">{{ $b->code }}</td>
         <td><strong>{{ $b->desk->code }}</strong></td>
         <td>{{ $b->user->name }}<br><small class="muted">{{ $b->user->member_id ?: $b->user->email }}</small></td>
-        <td>{{ $b->purpose_label }}@if($b->purpose === 'lainnya' && $b->purpose_detail)<br><small class="muted">{{ $b->purpose_detail }}</small>@endif</td>
         <td>{{ $b->start_at->format('d/m/Y') }}</td>
-        <td>{{ $b->start_at->format('H:i') }}–{{ $b->end_at->format('H:i') }}</td>
+        <td class="num">{{ $b->start_at->format('H:i') }}–{{ $b->end_at->format('H:i') }}</td>
         <td><span class="badge badge-{{ $b->status }}">{{ $b->status_label }}</span>
             @if($b->cancel_reason)<br><small class="muted">{{ $b->cancel_reason }}</small>@endif</td>
         <td>
@@ -44,9 +43,9 @@
         </td>
     </tr>
     @empty
-    <tr><td colspan="8" class="muted">Tidak ada data.</td></tr>
+    <tr><td colspan="7"><div class="empty"><x-icon name="list" :size="28"/><p>Tidak ada data.</p></div></td></tr>
     @endforelse
 </table>
-<div style="margin-top:.8rem">{{ $bookings->links() }}</div>
+<div class="pagination-wrap">{{ $bookings->links() }}</div>
 </div>
 @endsection
