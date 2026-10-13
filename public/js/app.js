@@ -1,4 +1,4 @@
-/* Libra Seet — Perpustakaan Kota Bogor
+/* Libra Seat — Perpustakaan Kota Bogor
    Countdown, polling status meja, notifikasi, dan util UI kecil. */
 (function () {
   'use strict';

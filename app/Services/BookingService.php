@@ -29,6 +29,8 @@ class BookingService
             ->update(['status' => Booking::COMPLETED, 'checked_out_at' => DB::raw('end_at')]);
     }
 
+
+
     /* ------------------------------------------------------------------
      |  Deteksi jadwal bentrok
      | ------------------------------------------------------------------ */
@@ -99,7 +101,7 @@ class BookingService
         });
     }
 
-    private function validateWindow(Carbon $start, Carbon $end, int $duration): void
+   private function validateWindow(Carbon $start, Carbon $end, int $duration): void
     {
         if (!in_array($duration, config('library.durations'), true)) {
             throw new BookingException('Durasi tidak valid.');
@@ -110,17 +112,22 @@ class BookingService
         if ($start->gt(now()->addDays((int) config('library.max_advance_days'))->endOfDay())) {
             throw new BookingException('Booking hanya bisa dibuat maksimal ' . config('library.max_advance_days') . ' hari ke depan.');
         }
-        if (!in_array($start->dayOfWeek, config('library.open_days'), true)) {
+        
+        // Ambil jam operasional dinamis berdasarkan tanggal mulai
+        $hours = $this->getOperatingHours($start);
+        if (!$hours) {
             throw new BookingException('Perpustakaan tutup pada hari tersebut.');
         }
+
         if ($start->minute % (int) config('library.slot_minutes') !== 0) {
             throw new BookingException('Jam mulai harus kelipatan ' . config('library.slot_minutes') . ' menit.');
         }
 
-        $open  = $start->copy()->setTimeFromTimeString(config('library.open_time'));
-        $close = $start->copy()->setTimeFromTimeString(config('library.close_time'));
+        $open  = $start->copy()->setTimeFromTimeString($hours['open']);
+        $close = $start->copy()->setTimeFromTimeString($hours['close']);
+        
         if ($start->lt($open) || $end->gt($close)) {
-            throw new BookingException('Jam operasional ' . config('library.open_time') . '–' . config('library.close_time') . '. Booking harus selesai sebelum perpustakaan tutup.');
+            throw new BookingException('Jam operasional ' . $hours['open'] . '–' . $hours['close'] . '. Booking harus selesai sebelum perpustakaan tutup.');
         }
     }
 
@@ -129,12 +136,14 @@ class BookingService
     {
         $this->sync();
 
-        if (!in_array($date->dayOfWeek, config('library.open_days'), true)) {
+        // Ambil jam operasional dinamis
+        $hours = $this->getOperatingHours($date);
+        if (!$hours) {
             return [];
         }
 
-        $open  = $date->copy()->setTimeFromTimeString(config('library.open_time'));
-        $close = $date->copy()->setTimeFromTimeString(config('library.close_time'));
+        $open  = $date->copy()->setTimeFromTimeString($hours['open']);
+        $close = $date->copy()->setTimeFromTimeString($hours['close']);
         $step  = (int) config('library.slot_minutes');
         $grace = (int) config('library.checkin_grace');
 
@@ -359,4 +368,29 @@ class BookingService
 
         return ['server_time' => $now->toIso8601String(), 'desks' => $items];
     }
+
+    private function getOperatingHours(Carbon $date): ?array
+    {
+        $dayOfWeek = $date->dayOfWeek; // 0 = Minggu, 1 = Senin, ..., 5 = Jumat, 6 = Sabtu
+
+        // Jumat tutup
+        if ($dayOfWeek === 5) {
+            return null;
+        }
+
+        // Sabtu & Minggu: Jam 08:00 sampai 20:00
+        if ($dayOfWeek === 6 || $dayOfWeek === 0) {
+            return [
+                'open'  => '08:00',
+                'close' => '20:00',
+            ];
+        }
+
+        // Senin - Kamis: Mengikuti pengaturan default dari config
+        return [
+            'open'  => config('library.open_time'),
+            'close' => config('library.close_time'),
+        ];
+    }
 }
+

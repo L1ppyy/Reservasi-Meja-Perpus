@@ -1,7 +1,7 @@
 <?php
 
 /*
- | Pengaturan operasional Libra Seet.
+ | Pengaturan operasional Libra Seat.
  | Semua nilai bisa diubah lewat .env atau langsung di file ini.
  */
 return [
@@ -15,7 +15,7 @@ return [
 
     // Jam operasional (format 24 jam) & hari buka (0 = Minggu, 1 = Senin, ... 6 = Sabtu)
     'open_time'  => env('LIB_OPEN_TIME', '08:00'),
-    'close_time' => env('LIB_CLOSE_TIME', '16:00'),
+    'close_time' => env('LIB_CLOSE_TIME', '15:00'),
     'open_days'  => [0, 1, 2, 3, 4, 6],
 
     // Jam mulai booking hanya boleh kelipatan menit ini
