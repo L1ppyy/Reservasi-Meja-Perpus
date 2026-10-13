@@ -24,7 +24,7 @@ class DatabaseSeeder extends Seeder
         // Contoh meja per ruang baca: [dari nomor, sampai nomor, kapasitas].
         // Sesuaikan jumlah meja dengan kondisi asli, atau kelola dari menu Kelola Meja.
         $zones = [
-            'Ruang Baca Lasminingrat'    => [1, 4, 1],
+            'Ruang Baca R.A. Lasminingrat'    => [1, 4, 1],
             'Ruang Baca Saleh Danasmita' => [5, 8, 1],
             'Ruang Referensi'            => [9, 10, 2],
             'Ruang Multimedia'           => [11, 12, 1],

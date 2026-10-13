@@ -39,8 +39,8 @@
         </div>
 
         <div class="bp-body">
-            <h1>Pesan Bacanya Nyaman Tempatnya</h1>
-            <p>Lihat meja yang kosong, booking di jam yang Anda mau, lalu check-in dengan scan QR di meja.</p>
+            <h1>Temukan Ruang Tenangmu, Rencanakan Waktu Belajarmu.</h1>
+            <p>Cek ketersediaan meja secara real-time, tentukan durasi belajarmu, dan nikmati suasana membaca yang tenang di Perpustakaan Kota Bogor.</p>
 
             <ul class="bp-features">
                 <li><span class="fi"><x-icon name="activity" :size="15"/></span>Status meja realtime</li>
@@ -60,11 +60,10 @@
                     </div>
                 @endforeach
             </div>
-            <p class="demo-note">Contoh tampilan denah meja</p>
         </div>
 
         <div class="bp-foot">
-            <span class="chip">Ruang Baca Lasminingrat</span>
+            <span class="chip">Ruang Baca R.A. Lasminingrat</span>
             <span class="chip">Ruang Baca Saleh Danasmita</span>
             <span class="chip">Ruang Referensi</span>
             <span class="chip">Ruang Multimedia</span>

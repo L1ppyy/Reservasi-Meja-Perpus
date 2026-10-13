@@ -7,7 +7,7 @@
 return [
     // Daftar zona / ruang baca. Urutan di sini = urutan tampil di denah.
     'zones' => [
-        'Ruang Baca Lasminingrat',
+        'Ruang Baca R.A. Lasminingrat',
         'Ruang Baca Saleh Danasmita',
         'Ruang Referensi',
         'Ruang Multimedia',

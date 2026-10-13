@@ -18,6 +18,7 @@ class AuthController extends Controller
         $data = $request->validate([
             'login'    => 'required|string',
             'password' => 'required|string',
+            'g-recaptcha-response' => 'required|captcha',
         ]);
 
         // Login bisa dengan email ATAU ID anggota
@@ -45,6 +46,7 @@ class AuthController extends Controller
             'email'     => 'required|email|max:150|unique:users,email',
             'member_id' => 'nullable|string|max:30|unique:users,member_id',
             'password'  => 'required|string|min:8|confirmed',
+            'g-recaptcha-response' => 'required|captcha',
         ]);
 
         $user = User::create($data + ['role' => 'member', 'is_active' => true]);

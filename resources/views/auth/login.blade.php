@@ -14,13 +14,22 @@
 
     <label class="check" style="margin-top:.9rem"><input type="checkbox" name="remember" value="1"> Ingat saya</label>
 
+    <!-- Widget reCAPTCHA -->
+<div class="mb-3">
+    {!! NoCaptcha::display() !!}
+    @if ($errors->has('g-recaptcha-response'))
+        <span class="text-danger small">
+            <strong>{{ $errors->first('g-recaptcha-response') }}</strong>
+        </span>
+    @endif
+</div>
+
+<!-- Skrip JavaScript reCAPTCHA (Bisa ditaruh langsung di sini tanpa perlu di head/body) -->
+{!! NoCaptcha::renderJs() !!}
+
     <button class="btn block" style="margin-top:1.3rem">Masuk</button>
 </form>
 
-<div class="demo-creds">
-    <b>Contoh akun admin:</b> admin@perpus.test / admin12345<br>
-    <b>Contoh akun pengunjung:</b> member@perpus.test / member12345
-</div>
 
 <p class="fp-foot">Belum punya akun? <a href="{{ route('register') }}">Daftar sekarang</a></p>
 @endsection

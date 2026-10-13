@@ -26,8 +26,24 @@
         </div>
     </div>
 
+    
+    <!-- Widget reCAPTCHA -->
+<div class="mb-3">
+    {!! NoCaptcha::display() !!}
+    @if ($errors->has('g-recaptcha-response'))
+        <span class="text-danger small">
+            <strong>{{ $errors->first('g-recaptcha-response') }}</strong>
+        </span>
+    @endif
+</div>
+
+<!-- Skrip JavaScript reCAPTCHA (Bisa ditaruh langsung di sini tanpa perlu di head/body) -->
+{!! NoCaptcha::renderJs() !!}
+
     <button class="btn block" style="margin-top:1.3rem">Daftar</button>
 </form>
 
 <p class="fp-foot">Sudah punya akun? <a href="{{ route('login') }}">Masuk</a></p>
+
+{!! NoCaptcha::renderJs() !!}
 @endsection

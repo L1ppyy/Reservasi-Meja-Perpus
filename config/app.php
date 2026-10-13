@@ -123,4 +123,8 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    AnisSkohbo\NoCaptcha\NoCaptchaServiceProvider::class,
+    'NoCaptcha' => AnisSkohbo\NoCaptcha\Facades\NoCaptcha::class,
+
 ];
+
