@@ -44,6 +44,4 @@
 </form>
 
 <p class="fp-foot">Sudah punya akun? <a href="{{ route('login') }}">Masuk</a></p>
-
-{!! NoCaptcha::renderJs() !!}
 @endsection

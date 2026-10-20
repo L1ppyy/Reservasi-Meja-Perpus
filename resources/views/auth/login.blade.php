@@ -12,20 +12,23 @@
     <label for="password">Password</label>
     <input id="password" type="password" name="password" autocomplete="current-password" required placeholder="••••••••">
 
-    <label class="check" style="margin-top:.9rem"><input type="checkbox" name="remember" value="1"> Ingat saya</label>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:.9rem">
+        <label class="check" style="margin:0"><input type="checkbox" name="remember" value="1"> Ingat saya</label>
+        <a href="{{ route('password.request') }}" style="font-size:.86rem">Lupa password?</a>
+    </div>
 
     <!-- Widget reCAPTCHA -->
-<div class="mb-3">
-    {!! NoCaptcha::display() !!}
-    @if ($errors->has('g-recaptcha-response'))
-        <span class="text-danger small">
-            <strong>{{ $errors->first('g-recaptcha-response') }}</strong>
-        </span>
-    @endif
-</div>
+    <div class="mb-3">
+        {!! NoCaptcha::display() !!}
+        @if ($errors->has('g-recaptcha-response'))
+            <span class="text-danger small">
+                <strong>{{ $errors->first('g-recaptcha-response') }}</strong>
+            </span>
+        @endif
+    </div>
 
-<!-- Skrip JavaScript reCAPTCHA (Bisa ditaruh langsung di sini tanpa perlu di head/body) -->
-{!! NoCaptcha::renderJs() !!}
+    <!-- Skrip JavaScript reCAPTCHA (Bisa ditaruh langsung di sini tanpa perlu di head/body) -->
+    {!! NoCaptcha::renderJs() !!}
 
     <button class="btn block" style="margin-top:1.3rem">Masuk</button>
 </form>

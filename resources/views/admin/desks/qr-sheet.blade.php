@@ -10,7 +10,7 @@
 <div class="qr-grid stagger">
 @foreach($desks as $d)
     <div class="qr-card">
-        <div class="muted">Perpustakaan Kota Bogor</div>
+        <div class="muted">Perpustakaan & Galeri Kota Bogor</div>
         {!! \SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->size(220)->margin(1)->errorCorrection('M')->generate($d->checkinUrl()) !!}
         <h2>{{ $d->code }}</h2>
         <div class="muted">{{ $d->zone }}</div>

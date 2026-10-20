@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 
 class AuthController extends Controller
 {
@@ -54,6 +56,76 @@ class AuthController extends Controller
         $request->session()->regenerate();
 
         return redirect()->route('denah')->with('success', 'Registrasi berhasil. Selamat datang, ' . $user->name . '!');
+    }
+
+    /* ------------------------------------------------------------------
+     |  Lupa password
+     | ------------------------------------------------------------------ */
+
+    public function showForgotPassword()
+    {
+        return view('auth.forgot-password');
+    }
+
+    /** Kirim email berisi tautan reset password. */
+    public function sendResetLink(Request $request)
+    {
+        $data = $request->validate([
+            'email' => 'required|email',
+            'g-recaptcha-response' => 'required|captcha',
+        ], [
+            'email.required' => 'Masukkan email akun Anda.',
+        ]);
+
+        $status = Password::sendResetLink($request->only('email'));
+
+        // Pesan yang sama baik email terdaftar maupun tidak, supaya orang luar tidak bisa
+        // menebak-nebak email mana saja yang punya akun di sistem ini.
+        if ($status === Password::RESET_LINK_SENT) {
+            return back()->with('success', 'Jika email tersebut terdaftar, tautan reset password sudah dikirim. Silakan cek kotak masuk (dan folder spam) Anda.');
+        }
+
+        if ($status === Password::RESET_THROTTLED) {
+            return back()->withErrors(['email' => 'Anda baru saja meminta reset password. Coba lagi sebentar lagi.'])->onlyInput('email');
+        }
+
+        // Status lain (mis. email tidak terdaftar) -> tampilkan pesan yang sama seperti sukses,
+        // supaya tidak membocorkan email mana yang terdaftar.
+        return back()->with('success', 'Jika email tersebut terdaftar, tautan reset password sudah dikirim. Silakan cek kotak masuk (dan folder spam) Anda.');
+    }
+
+    public function showResetForm(Request $request, string $token)
+    {
+        return view('auth.reset-password', [
+            'token' => $token,
+            'email' => $request->query('email', ''),
+        ]);
+    }
+
+    /** Proses submit password baru. */
+    public function resetPassword(Request $request)
+    {
+        $data = $request->validate([
+            'token'    => 'required',
+            'email'    => 'required|email',
+            'password' => ['required', 'confirmed', PasswordRule::min(8)],
+        ]);
+
+        $status = Password::reset($data, function (User $user, string $password) {
+            $user->forceFill(['password' => $password])->save();
+        });
+
+        if ($status === Password::PASSWORD_RESET) {
+            return redirect()->route('login')->with('success', 'Password berhasil diubah. Silakan masuk dengan password baru Anda.');
+        }
+
+        $messages = [
+            Password::INVALID_TOKEN => 'Tautan reset password sudah tidak berlaku atau kedaluwarsa. Silakan minta tautan baru.',
+            Password::INVALID_USER  => 'Email tidak ditemukan.',
+        ];
+
+        return back()->withErrors(['email' => $messages[$status] ?? 'Gagal mengubah password. Silakan coba lagi.'])
+            ->onlyInput('email');
     }
 
     public function logout(Request $request)

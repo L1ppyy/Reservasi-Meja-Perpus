@@ -13,7 +13,7 @@
 <span {{ $attributes->merge(['class' => 'brand-logo']) }} style="width:{{ $size }}px;height:{{ $size }}px">
     <img
     src="{{ asset('images/Perpus_new.png') }}"
-    alt="Logo Perpustakaan Kota Bogor"
+    alt="Logo Perpustakaan & Galeri Kota Bogor"
     style="width: 100%; height: 100%; object-fit: contain; display: block; position: relative; z-index: 2;"
     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
 >

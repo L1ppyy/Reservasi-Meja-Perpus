@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#171948">
-    <title>@yield('title', 'Masuk') | Perpustakaan Kota Bogor</title>
+    <title>@yield('title', 'Masuk') | Perpustakaan & Galeri Kota Bogor</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -26,7 +26,7 @@
 <div class="mobile-brand-bar">
     <x-brand-logo variant="mark" :size="52"/>
     <div class="txt">
-        <b>Perpustakaan Kota Bogor</b>
+        <b>Perpustakaan & Galeri Kota Bogor</b>
         <small>Libra Seat</small>
     </div>
 </div>
@@ -35,12 +35,12 @@
     <aside class="brandpane">
         <div class="bp-top">
             <x-brand-logo variant="mark" :size="48"/>
-            <div><b>Perpustakaan Kota Bogor</b><small>Libra Seat</small></div>
+            <div><b>Perpustakaan & Galeri Kota Bogor</b><small>Libra Seat</small></div>
         </div>
 
         <div class="bp-body">
             <h1>Temukan Ruang Tenangmu, Rencanakan Waktu Belajarmu.</h1>
-            <p>Cek ketersediaan meja secara real-time, tentukan durasi belajarmu, dan nikmati suasana membaca yang tenang di Perpustakaan Kota Bogor.</p>
+            <p>Cek ketersediaan meja secara real-time, tentukan durasi belajarmu, dan nikmati suasana membaca yang tenang di Perpustakaan & Galeri Kota Bogor.</p>
 
             <ul class="bp-features">
                 <li><span class="fi"><x-icon name="activity" :size="15"/></span>Status meja realtime</li>

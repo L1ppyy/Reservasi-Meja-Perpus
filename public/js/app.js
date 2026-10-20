@@ -139,7 +139,7 @@
     toast(msg, danger);
     beep();
     if ('Notification' in window && Notification.permission === 'granted') {
-      try { new Notification('Perpustakaan Kota Bogor', { body: msg }); } catch (e) {}
+      try { new Notification('Perpustakaan & Galeri Kota Bogor', { body: msg }); } catch (e) {}
     }
   }
 
