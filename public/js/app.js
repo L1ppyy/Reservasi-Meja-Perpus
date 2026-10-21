@@ -124,22 +124,29 @@
     setTimeout(() => { t.style.transition = 'opacity .25s,transform .25s'; t.style.opacity = '0'; t.style.transform = 'translateX(12px)'; setTimeout(() => t.remove(), 260); }, 12000);
   }
 
+  // [PENGATURAN] pilihan pengguna (Pengaturan > Notifikasi), disimpan di browser; 'off' = dimatikan
+  function prefOff(key) {
+    try { return localStorage.getItem('libra.pref.' + key) === 'off'; } catch (e) { return false; }
+  }
+
   function beep() {
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new Ctx(), o = ctx.createOscillator(), g = ctx.createGain();
-      o.connect(g); g.connect(ctx.destination);
-      o.frequency.value = 880; g.gain.value = 0.08;
-      o.start(); setTimeout(() => { o.stop(); ctx.close(); }, 350);
-    } catch (e) {}
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (!prefOff('sound')) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new Ctx(), o = ctx.createOscillator(), g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.frequency.value = 880; g.gain.value = 0.08;
+        o.start(); setTimeout(() => { o.stop(); ctx.close(); }, 350);
+      } catch (e) {}
+    }
+    if (navigator.vibrate && !prefOff('vibrate')) navigator.vibrate([200, 100, 200]);
   }
 
   function notify(msg, danger) {
     toast(msg, danger);
     beep();
     if ('Notification' in window && Notification.permission === 'granted') {
-      try { new Notification('Perpustakaan & Galeri Kota Bogor', { body: msg }); } catch (e) {}
+      try { new Notification('Perpustakaan Kota Bogor', { body: msg }); } catch (e) {}
     }
   }
 

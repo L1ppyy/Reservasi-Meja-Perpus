@@ -11,6 +11,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\CheckinController;
 use App\Http\Controllers\DenahController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
@@ -54,6 +55,18 @@ Route::middleware(['auth', EnsureAccountActive::class])->group(function () {
     Route::get('/scan', [CheckinController::class, 'scan'])->name('scan');
     Route::get('/checkin/{token}', [CheckinController::class, 'show'])->name('checkin.show');
     Route::post('/checkin/{token}', [CheckinController::class, 'store'])->name('checkin.store');
+
+    // Pengaturan: profil, keamanan, notifikasi, bantuan (pengunjung & admin)
+    Route::prefix('pengaturan')->name('settings.')->group(function () {
+        Route::redirect('/', '/pengaturan/profil')->name('index');
+        Route::get('/profil', [SettingsController::class, 'profile'])->name('profile');
+        Route::put('/profil', [SettingsController::class, 'updateProfile'])->middleware('throttle:10,1')->name('profile.update');
+        Route::get('/keamanan', [SettingsController::class, 'security'])->name('security');
+        Route::put('/keamanan/password', [SettingsController::class, 'updatePassword'])->middleware('throttle:6,1')->name('password.update');
+        Route::post('/keamanan/keluar-perangkat-lain', [SettingsController::class, 'logoutOthers'])->middleware('throttle:6,1')->name('sessions.logout-others');
+        Route::get('/notifikasi', [SettingsController::class, 'notifications'])->name('notifications');
+        Route::get('/bantuan', [SettingsController::class, 'help'])->name('help');
+    });
 
     Route::prefix('api')->group(function () {
         Route::get('/desks/status', [ApiController::class, 'deskStatus']);

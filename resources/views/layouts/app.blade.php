@@ -5,11 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#171948">
-    <title>@yield('title', 'Libra Seat') | Perpustakaan & Galeri Kota Bogor</title>
+    <title>@yield('title', 'Libra Seat') | Perpustakaan Kota Bogor</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    {{-- Di HP, menu Pengaturan sudah ada di tab bawah; ikon di navbar atas disembunyikan agar tidak meluap. --}}
+    <style>@media(max-width:820px){.me .me-gear{display:none}}</style>
+    @stack('head')
 </head>
 @php
     $user    = auth()->user();
@@ -26,7 +29,7 @@
     <aside class="side" id="side" aria-label="Menu admin">
         <a class="side-brand" href="{{ route('admin.dashboard') }}">
             <x-brand-logo variant="mark" :size="38"/>
-            <span><b>Libra Seat</b><small>Perpustakaan & Galeri Kota Bogor</small></span>
+            <span><b>Libra Seat</b><small>Perpustakaan Kota Bogor</small></span>
         </a>
 
         <nav class="side-nav">
@@ -41,6 +44,9 @@
 
             <div class="side-group">Analisis</div>
             <a class="sitem {{ request()->routeIs('admin.reports.*') ? 'on' : '' }}" href="{{ route('admin.reports.index') }}"><x-icon name="chart"/>Laporan</a>
+
+            <div class="side-group">Akun</div>
+            <a class="sitem {{ request()->routeIs('settings.*') ? 'on' : '' }}" href="{{ route('settings.profile') }}"><x-icon name="settings"/>Pengaturan</a>
         </nav>
 
         <div class="side-user">
@@ -71,7 +77,7 @@
     <div class="mnav-in">
         <a class="brand" href="{{ url('/') }}">
             <x-brand-logo variant="mark" :size="36"/>
-            <span><b>Libra Seat</b><small>Perpustakaan & Galeri Kota Bogor</small></span>
+            <span><b>Libra Seat</b><small>Perpustakaan Kota Bogor</small></span>
         </a>
         <nav class="links" aria-label="Menu utama">
             <a class="mlink {{ request()->routeIs('denah') ? 'on' : '' }}" href="{{ route('denah') }}"><x-icon name="desks"/>Denah meja</a>
@@ -82,6 +88,7 @@
         <div class="me">
             <span class="avatar">{{ $initials }}</span>
             <span class="me-name">{{ $user->name }}</span>
+            <a class="icon-btn me-gear" href="{{ route('settings.profile') }}" title="Pengaturan" aria-label="Pengaturan"><x-icon name="settings"/></a>
             <form method="POST" action="{{ route('logout') }}">@csrf
                 <button class="icon-btn" title="Keluar" aria-label="Keluar"><x-icon name="logout"/></button>
             </form>
@@ -99,6 +106,7 @@
     <a class="{{ request()->routeIs('bookings.create') ? 'on' : '' }}" href="{{ route('bookings.create') }}"><x-icon name="calendar" :size="22"/><span>Booking</span></a>
     <a class="{{ request()->routeIs('bookings.index', 'bookings.show') ? 'on' : '' }}" href="{{ route('bookings.index') }}"><x-icon name="clock" :size="22"/><span>Riwayat</span></a>
     <a class="{{ request()->routeIs('scan', 'checkin.*') ? 'on' : '' }}" href="{{ route('scan') }}"><x-icon name="qr" :size="22"/><span>Scan</span></a>
+    <a class="{{ request()->routeIs('settings.*') ? 'on' : '' }}" href="{{ route('settings.profile') }}"><x-icon name="settings" :size="22"/><span>Pengaturan</span></a>
 </nav>
 
 <div id="session-pill" class="session-pill no-print" aria-live="polite">
