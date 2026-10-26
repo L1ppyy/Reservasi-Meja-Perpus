@@ -28,6 +28,12 @@ class SettingsController extends Controller
             'roleLabel'     => $user->isAdmin() ? 'Administrator' : 'Pengunjung',
             'memberSince'   => $user->created_at ? $user->created_at->locale('id')->translatedFormat('d F Y') : '-',
             'totalBookings' => $user->bookings()->count(),
+            'hasPassword'   => (bool) $user->has_password,
+            'loginMethod'   => match (true) {
+                !$user->has_password      => 'Google',
+                $user->google_id !== null => 'Password & Google',
+                default                   => 'Password',
+            },
         ]);
     }
 
@@ -38,6 +44,11 @@ class SettingsController extends Controller
         // Mengganti email = mengganti jalur pemulihan akun (reset password dikirim ke email),
         // jadi wajib konfirmasi password saat ini.
         $emailChanged = mb_strtolower((string) $request->input('email')) !== mb_strtolower($user->email);
+
+        // Akun yang masuk lewat Google belum punya password untuk dikonfirmasi: buat dulu di Keamanan.
+        if ($emailChanged && !$user->has_password) {
+            return back()->withInput()->withErrors(['email' => 'Buat password di Pengaturan › Keamanan sebelum mengganti email.']);
+        }
 
         $rules = [
             'name'  => ['required', 'string', 'max:100'],
@@ -104,15 +115,26 @@ class SettingsController extends Controller
             'driverOk'   => $driverOk,
             'devices'    => $devices,
             'otherCount' => count(array_filter($devices, fn ($d) => !$d['current'])),
+            'hasPassword'   => (bool) $user->has_password,
+            'googleLinked'  => $user->google_id !== null,
+            'googleEnabled' => filled(config('services.google.client_id')),
         ]);
     }
 
     public function updatePassword(Request $request)
     {
-        $request->validate([
-            'current_password' => ['required', 'current_password'],
-            'password'         => ['required', 'confirmed', 'min:8', 'different:current_password'],
-        ], [
+        $user        = $request->user();
+        $hasPassword = (bool) $user->has_password;
+
+        // Akun yang masuk lewat Google belum punya password: cukup membuat password baru
+        // (tanpa "password saat ini").
+        $rules = ['password' => ['required', 'confirmed', 'min:8']];
+        if ($hasPassword) {
+            $rules['current_password'] = ['required', 'current_password'];
+            $rules['password'][]       = 'different:current_password';
+        }
+
+        $request->validate($rules, [
             'current_password.required'         => 'Masukkan password Anda saat ini.',
             'current_password.current_password' => 'Password saat ini salah.',
             'password.required'                 => 'Password baru wajib diisi.',
@@ -121,27 +143,46 @@ class SettingsController extends Controller
             'password.different'                => 'Password baru harus berbeda dari password saat ini.',
         ]);
 
-        $user = $request->user();
-        $user->forceFill(['password' => $request->input('password')])->save();   // di-hash otomatis (cast)
+        $user->forceFill(['password' => $request->input('password')])->save();   // di-hash otomatis (cast); has_password otomatis true (User::saving)
 
         // Password berubah => perangkat lain yang mungkin dipakai orang lain ikut dikeluarkan.
         $this->revokeOtherDevices($request, $user);
 
-        return back()->with('success', 'Password berhasil diganti. Perangkat lain sudah dikeluarkan dari akun Anda.');
+        return back()->with('success', $hasPassword
+            ? 'Password berhasil diganti. Perangkat lain sudah dikeluarkan dari akun Anda.'
+            : 'Password berhasil dibuat. Sekarang Anda juga bisa masuk dengan email dan password.');
     }
 
     public function logoutOthers(Request $request)
     {
-        $request->validate([
-            'current_password' => ['required', 'current_password'],
-        ], [
-            'current_password.required'         => 'Masukkan password Anda saat ini.',
-            'current_password.current_password' => 'Password saat ini salah.',
-        ]);
+        $user = $request->user();
 
-        $this->revokeOtherDevices($request, $request->user());
+        if ($user->has_password) {   // akun Google tanpa password tidak punya yang bisa dikonfirmasi
+            $request->validate([
+                'current_password' => ['required', 'current_password'],
+            ], [
+                'current_password.required'         => 'Masukkan password Anda saat ini.',
+                'current_password.current_password' => 'Password saat ini salah.',
+            ]);
+        }
+
+        $this->revokeOtherDevices($request, $user);
 
         return back()->with('success', 'Semua perangkat lain sudah dikeluarkan dari akun Anda.');
+    }
+
+    /** Putuskan akun Google. Hanya bila pengguna punya password, supaya tidak terkunci di luar akunnya. */
+    public function googleUnlink(Request $request)
+    {
+        $user = $request->user();
+
+        if (!$user->has_password) {
+            return back()->withErrors(['google' => 'Buat password terlebih dahulu sebelum memutuskan Google, agar Anda tetap bisa masuk.']);
+        }
+
+        $user->forceFill(['google_id' => null])->save();
+
+        return back()->with('success', 'Akun Google sudah diputus dari akun Anda.');
     }
 
     /** Keluarkan semua perangkat lain, tetapi pertahankan sesi perangkat ini. */
@@ -179,6 +220,18 @@ class SettingsController extends Controller
     {
         $isAdmin = $request->user()->isAdmin();
         $groups  = $this->faqGroups();
+
+        if (filled(config('services.google.client_id'))) {
+            foreach ($groups as &$g) {
+                if ($g['title'] === 'Akun & keamanan') {
+                    $g['items'][] = [
+                        'q' => 'Bisakah saya masuk atau daftar dengan Google?',
+                        'a' => 'Bisa. Pilih “Masuk dengan Google” atau “Daftar dengan Google” di halaman masuk. Akun baru langsung dibuatkan otomatis. Jika Anda sudah punya akun dengan email yang sama, masuk dulu dengan password, lalu hubungkan Google di <a href="' . e(route('settings.security')) . '">Pengaturan › Keamanan</a>.',
+                    ];
+                }
+            }
+            unset($g);
+        }
 
         $appUrl = rtrim((string) config('app.url'), '/');
         if ($isAdmin) {

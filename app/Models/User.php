@@ -20,7 +20,20 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password'          => 'hashed',
             'is_active'         => 'boolean',
+            'has_password'      => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Password diubah lewat jalur biasa (daftar, ganti, reset lewat email, "buat password")
+        // berarti pengguna kini punya password yang ia ketahui. Alur Google mengisi has_password
+        // sendiri (false), jadi tidak ikut tertimpa.
+        static::saving(function (self $user) {
+            if ($user->isDirty('password') && !$user->isDirty('has_password')) {
+                $user->has_password = true;
+            }
+        });
     }
 
     public function bookings()

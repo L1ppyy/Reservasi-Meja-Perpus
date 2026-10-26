@@ -28,6 +28,14 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // Masuk dengan Google (Laravel Socialite). Panduan: PANDUAN-LOGIN-GOOGLE.md
+    'google' => [
+        'client_id'     => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        // Kosong = otomatis memakai alamat situs yang sedang dibuka + /auth/google/callback
+        'redirect'      => env('GOOGLE_REDIRECT_URI') ?: '/auth/google/callback',
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

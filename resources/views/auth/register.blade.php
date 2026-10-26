@@ -4,6 +4,8 @@
 <h1>Buat akun pengunjung</h1>
 <p class="lead">Satu akun untuk memesan meja baca kapan saja.</p>
 
+@include('auth._google', ['label' => 'Daftar dengan Google', 'divider' => 'atau daftar dengan email'])
+
 <form method="POST" action="{{ route('register') }}">
     @csrf
     <label for="name">Nama lengkap</label>

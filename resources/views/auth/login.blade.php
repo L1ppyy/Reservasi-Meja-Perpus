@@ -4,6 +4,8 @@
 <h1>Selamat datang kembali</h1>
 <p class="lead">Masuk untuk melihat denah meja dan membuat booking.</p>
 
+@include('auth._google', ['label' => 'Masuk dengan Google', 'divider' => 'atau masuk dengan email'])
+
 <form method="POST" action="{{ route('login') }}">
     @csrf
     <label for="login">Email atau ID anggota</label>

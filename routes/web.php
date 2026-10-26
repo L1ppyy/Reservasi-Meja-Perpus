@@ -11,6 +11,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\CheckinController;
 use App\Http\Controllers\DenahController;
+use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureAdmin;
@@ -31,6 +32,9 @@ Route::middleware('guest')->group(function () {
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [AuthController::class, 'register']);
 
+    // Masuk / daftar dengan Google
+    Route::get('/auth/google', [GoogleAuthController::class, 'redirect'])->middleware('throttle:20,1')->name('auth.google');
+
     // Lupa password
     Route::get('/lupa-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
     Route::post('/lupa-password', [AuthController::class, 'sendResetLink'])->middleware('throttle:5,1')->name('password.email');
@@ -39,6 +43,9 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+
+// Callback Google: dipakai tamu (masuk/daftar) maupun pengguna yang sedang masuk (menghubungkan akun)
+Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->middleware('throttle:20,1')->name('auth.google.callback');
 
 /* ---------- Pengunjung (dan admin boleh melihat denah) ---------- */
 Route::middleware(['auth', EnsureAccountActive::class])->group(function () {
@@ -64,6 +71,8 @@ Route::middleware(['auth', EnsureAccountActive::class])->group(function () {
         Route::get('/keamanan', [SettingsController::class, 'security'])->name('security');
         Route::put('/keamanan/password', [SettingsController::class, 'updatePassword'])->middleware('throttle:6,1')->name('password.update');
         Route::post('/keamanan/keluar-perangkat-lain', [SettingsController::class, 'logoutOthers'])->middleware('throttle:6,1')->name('sessions.logout-others');
+        Route::get('/keamanan/google/hubungkan', [GoogleAuthController::class, 'link'])->middleware('throttle:10,1')->name('google.link');
+        Route::post('/keamanan/google/putuskan', [SettingsController::class, 'googleUnlink'])->middleware('throttle:10,1')->name('google.unlink');
         Route::get('/notifikasi', [SettingsController::class, 'notifications'])->name('notifications');
         Route::get('/bantuan', [SettingsController::class, 'help'])->name('help');
     });
