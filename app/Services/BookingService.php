@@ -17,16 +17,62 @@ class BookingService
     public function sync(): void
     {
         $now = now();
+        $noShowBefore = $now->copy()->subMinutes((int) config('library.checkin_grace'));
 
-        // Booking yang tidak di-check-in melewati batas toleransi -> Tidak hadir
-        Booking::where('status', Booking::BOOKED)
-            ->where('start_at', '<', $now->copy()->subMinutes((int) config('library.checkin_grace')))
-            ->update(['status' => Booking::NO_SHOW]);
+        // Ambil ID kandidat terlebih dahulu. Setiap transisi kemudian mengunci user
+        // dan booking, sehingga sinkronisasi tidak menimpa check-in/check-out bersamaan.
+        $noShowIds = Booking::query()
+            ->where('status', Booking::BOOKED)
+            ->where('start_at', '<', $noShowBefore)
+            ->orderBy('id')
+            ->pluck('id');
 
-        // Sesi aktif yang waktunya habis -> Selesai otomatis, meja kembali tersedia
-        Booking::where('status', Booking::ACTIVE)
+        foreach ($noShowIds as $bookingId) {
+            DB::transaction(function () use ($bookingId, $noShowBefore) {
+                $candidate = Booking::find($bookingId);
+                if (!$candidate) {
+                    return;
+                }
+
+                $user = User::whereKey($candidate->user_id)->lockForUpdate()->first();
+                if (!$user) {
+                    return;
+                }
+
+                $booking = Booking::whereKey($bookingId)->lockForUpdate()->first();
+                if ($booking && $booking->status === Booking::BOOKED && $booking->start_at->lt($noShowBefore)) {
+                    $booking->update(['status' => Booking::NO_SHOW]);
+                }
+            }, 3);
+        }
+
+        $completedIds = Booking::query()
+            ->where('status', Booking::ACTIVE)
             ->where('end_at', '<=', $now)
-            ->update(['status' => Booking::COMPLETED, 'checked_out_at' => DB::raw('end_at')]);
+            ->orderBy('id')
+            ->pluck('id');
+
+        foreach ($completedIds as $bookingId) {
+            DB::transaction(function () use ($bookingId, $now) {
+                $candidate = Booking::find($bookingId);
+                if (!$candidate) {
+                    return;
+                }
+
+                $user = User::whereKey($candidate->user_id)->lockForUpdate()->first();
+                if (!$user) {
+                    return;
+                }
+
+                $booking = Booking::whereKey($bookingId)->lockForUpdate()->first();
+                if ($booking && $booking->status === Booking::ACTIVE && $booking->end_at->lte($now)) {
+                    $booking->update([
+                        'status' => Booking::COMPLETED,
+                        'checked_out_at' => $booking->end_at,
+                    ]);
+                }
+            }, 3);
+        }
     }
 
 
@@ -71,7 +117,14 @@ class BookingService
         $this->validateWindow($start, $end, $duration);
 
         return DB::transaction(function () use ($user, $desk, $start, $end, $purpose, $purposeDetail) {
-            // Kunci baris meja agar dua request bersamaan tidak lolos bentrok
+            // Kunci pengguna terlebih dahulu agar dua request dari pengguna yang sama
+            // (meskipun memilih meja berbeda) tidak melewati batas booking secara bersamaan.
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->first();
+            if (!$lockedUser) {
+                throw new BookingException('Akun pengguna tidak ditemukan.');
+            }
+
+            // Semua alur pembuatan/check-in menggunakan urutan lock: user lalu desk.
             $locked = Desk::whereKey($desk->id)->lockForUpdate()->first();
 
             if (!$locked || !$locked->is_active) {
@@ -98,7 +151,7 @@ class BookingService
                 'purpose_detail'=> $purpose === 'lainnya' ? $purposeDetail : null,
                 'status'        => Booking::BOOKED,
             ]);
-        });
+        }, 3);
     }
 
    private function validateWindow(Carbon $start, Carbon $end, int $duration): void
@@ -174,9 +227,11 @@ class BookingService
      | ------------------------------------------------------------------ */
 
     /** Cari booking yang berhak check-in di meja ini sekarang (tanpa mengubah data). */
-    public function findCheckinBooking(User $user, Desk $desk): Booking
+    public function findCheckinBooking(User $user, Desk $desk, bool $syncFirst = true): Booking
     {
-        $this->sync();
+        if ($syncFirst) {
+            $this->sync();
+        }
         $now = now();
 
         if (!$desk->is_active) {
@@ -221,13 +276,33 @@ class BookingService
 
     public function checkIn(User $user, Desk $desk): Booking
     {
+        // Sinkronisasi dilakukan sebelum transaksi untuk menghindari update massal status
+        // di tengah transaksi yang sedang memegang lock user/meja.
+        $this->sync();
+
         return DB::transaction(function () use ($user, $desk) {
-            Desk::whereKey($desk->id)->lockForUpdate()->first();
-            $booking = $this->findCheckinBooking($user, $desk);
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->first();
+            if (!$lockedUser) {
+                throw new BookingException('Akun pengguna tidak ditemukan.');
+            }
+
+            $lockedDesk = Desk::whereKey($desk->id)->lockForUpdate()->first();
+            if (!$lockedDesk) {
+                throw new BookingException('Meja tidak ditemukan.');
+            }
+
+            // Pemeriksaan diulang setelah lock diperoleh agar request bersamaan tidak
+            // sama-sama lolos saat memeriksa sesi aktif milik pengguna.
+            $booking = $this->findCheckinBooking($lockedUser, $lockedDesk, false);
+            $booking->refresh();
+            if ($booking->status !== Booking::BOOKED) {
+                throw new BookingException('Booking ini sudah tidak dapat di-check-in. Muat ulang halaman.');
+            }
+
             $booking->update(['status' => Booking::ACTIVE, 'checked_in_at' => now()]);
 
             return $booking;
-        });
+        }, 3);
     }
 
     /* ------------------------------------------------------------------
@@ -235,25 +310,47 @@ class BookingService
      | ------------------------------------------------------------------ */
     public function checkOut(Booking $booking): void
     {
-        if ($booking->status !== Booking::ACTIVE) {
-            throw new BookingException('Hanya sesi yang sedang berjalan yang bisa di-check-out.');
-        }
-        $booking->update(['status' => Booking::COMPLETED, 'checked_out_at' => now()]);
+        DB::transaction(function () use ($booking) {
+            // Urutan lock user -> booking sama dengan check-in/cancel.
+            $lockedUser = User::whereKey($booking->user_id)->lockForUpdate()->first();
+            if (!$lockedUser) {
+                throw new BookingException('Akun pengguna tidak ditemukan.');
+            }
+
+            $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->first();
+            if (!$lockedBooking || $lockedBooking->status !== Booking::ACTIVE) {
+                throw new BookingException('Hanya sesi yang sedang berjalan yang bisa di-check-out.');
+            }
+
+            $lockedBooking->update([
+                'status' => Booking::COMPLETED,
+                'checked_out_at' => now(),
+            ]);
+        }, 3);
     }
 
     public function cancel(Booking $booking, string $by, ?string $reason = null): void
     {
-        if (!in_array($booking->status, [Booking::BOOKED, Booking::ACTIVE], true)) {
-            throw new BookingException('Booking ini tidak dapat dibatalkan.');
-        }
-        $wasActive = $booking->status === Booking::ACTIVE;
+        DB::transaction(function () use ($booking, $by, $reason) {
+            // Kunci user untuk menyerialkan pembatalan dengan check-in pengguna tersebut.
+            $lockedUser = User::whereKey($booking->user_id)->lockForUpdate()->first();
+            if (!$lockedUser) {
+                throw new BookingException('Akun pengguna tidak ditemukan.');
+            }
 
-        $booking->update([
-            'status'         => Booking::CANCELLED,
-            'cancelled_by'   => $by,
-            'cancel_reason'  => $reason,
-            'checked_out_at' => $wasActive ? now() : null,
-        ]);
+            $lockedBooking = Booking::whereKey($booking->id)->lockForUpdate()->first();
+            if (!$lockedBooking || !in_array($lockedBooking->status, [Booking::BOOKED, Booking::ACTIVE], true)) {
+                throw new BookingException('Booking ini tidak dapat dibatalkan.');
+            }
+
+            $wasActive = $lockedBooking->status === Booking::ACTIVE;
+            $lockedBooking->update([
+                'status'         => Booking::CANCELLED,
+                'cancelled_by'   => $by,
+                'cancel_reason'  => $reason,
+                'checked_out_at' => $wasActive ? now() : null,
+            ]);
+        }, 3);
     }
 
     /** Pesan alasan jika perpanjangan tidak mungkin; null jika boleh. */
@@ -267,10 +364,15 @@ class BookingService
         }
 
         $newEnd = $booking->end_at->copy()->addMinutes($minutes);
-        $close  = $booking->end_at->copy()->setTimeFromTimeString(config('library.close_time'));
+        $hours = $this->getOperatingHours($booking->end_at);
+        if (!$hours) {
+            return 'Perpustakaan tutup pada hari tersebut.';
+        }
+
+        $close = $booking->end_at->copy()->setTimeFromTimeString($hours['close']);
 
         if ($newEnd->gt($close)) {
-            return 'Melewati jam tutup perpustakaan (' . config('library.close_time') . ').';
+            return 'Melewati jam tutup perpustakaan (' . $hours['close'] . ').';
         }
         if ($booking->duration_minutes + $minutes > (int) config('library.max_total_duration')) {
             return 'Melebihi batas total durasi per sesi.';
@@ -369,24 +471,25 @@ class BookingService
         return ['server_time' => $now->toIso8601String(), 'desks' => $items];
     }
 
-    private function getOperatingHours(Carbon $date): ?array
+    /** Jam operasional untuk tanggal tertentu; null berarti perpustakaan tutup. */
+    public function getOperatingHours(Carbon $date): ?array
     {
-        $dayOfWeek = $date->dayOfWeek; // 0 = Minggu, 1 = Senin, ..., 5 = Jumat, 6 = Sabtu
+        $dayOfWeek = $date->dayOfWeek; // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
+        $openDays = array_map('intval', (array) config('library.open_days', []));
 
-        // Jumat tutup
-        if ($dayOfWeek === 5) {
+        if (!in_array($dayOfWeek, $openDays, true)) {
             return null;
         }
 
-        // Sabtu & Minggu: Jam 08:00 sampai 20:00
-        if ($dayOfWeek === 6 || $dayOfWeek === 0) {
+        // Sabtu & Minggu: 08.00–20.00.
+        if (in_array($dayOfWeek, [0, 6], true)) {
             return [
-                'open'  => '08:00',
-                'close' => '20:00',
+                'open'  => config('library.weekend_open_time', '08:00'),
+                'close' => config('library.weekend_close_time', '20:00'),
             ];
         }
 
-        // Senin - Kamis: Mengikuti pengaturan default dari config
+        // Hari kerja yang buka: mengikuti konfigurasi umum (default Senin–Kamis 08.00–15.00).
         return [
             'open'  => config('library.open_time'),
             'close' => config('library.close_time'),

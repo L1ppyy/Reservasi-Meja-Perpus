@@ -58,15 +58,60 @@
       '<div class="cap">👤 ' + esc(d.capacity) + ' orang</div></a>';
   }
 
-  function renderBoard(el, payload, opts) {
+  /* [RUANGAN] Denah pengunjung: pilih ruangan dulu, lalu hanya meja ruangan itu yang tampil. */
+  function roomName(z) {
+    const m = /^(Ruang Baca|Ruang)\s+(.+)$/.exec(z);
+    return m ? { kicker: m[1], name: m[2] } : { kicker: '', name: z };
+  }
+
+  function renderBoard(el, payload, opts, fromClick) {
     setServerTime(payload.server_time);
+    el._payload = payload; el._opts = opts;
+
     const groups = {};
     payload.desks.forEach(d => (groups[d.zone] = groups[d.zone] || []).push(d));
-    const html = Object.keys(groups).map(z =>
-      '<h3 class="zone">' + esc(z) + ' <span class="count">' + groups[z].length + ' meja</span></h3>' +
-      '<div class="desk-grid stagger">' + groups[z].map(d => deskCard(d, opts)).join('') + '</div>').join('');
-    el.innerHTML = html || '<div class="empty">Belum ada meja aktif.</div>';
+    const zones = Object.keys(groups);
+    if (!zones.length) { el.innerHTML = '<div class="empty">Belum ada meja aktif.</div>'; tick(); return; }
+
+    // Ruangan terpilih bertahan antar-penyegaran otomatis (disimpan di el.dataset) dan di alamat (?ruang=).
+    if (el.dataset.room === undefined) {
+      const q = new URLSearchParams(location.search).get('ruang');
+      el.dataset.room = q && groups[q] ? q : '';
+    }
+    const cur = groups[el.dataset.room] ? el.dataset.room : '';
+    const animate = fromClick || el._animatedRoom !== cur;   // animasi masuk hanya saat ruangan dipilih, bukan tiap penyegaran 10 detik
+    el._animatedRoom = cur;
+
+    const cards = zones.map(z => {
+      const ds = groups[z], n = ds.length, c = k => ds.filter(d => d.status === k).length, nm = roomName(z);
+      const bar = ['available', 'almost', 'booked', 'in_use']
+        .map(k => c(k) ? '<i class="s-' + k + '" style="flex:' + c(k) + '"></i>' : '').join('');
+      return '<button type="button" class="room-card' + (z === cur ? ' on' : '') + '" data-room="' + esc(z) + '" aria-pressed="' + (z === cur) + '">' +
+        '<span class="rc-kicker">' + esc(nm.kicker) + '</span>' +
+        '<span class="rc-name">' + esc(nm.name) + '</span>' +
+        '<span class="rc-stat"><b>' + c('available') + '</b> dari ' + n + ' meja kosong</span>' +
+        '<span class="rc-bar" aria-hidden="true">' + bar + '</span></button>';
+    }).join('');
+
+    const body = cur
+      ? '<h3 class="zone">' + esc(cur) + ' <span class="count">' + groups[cur].length + ' meja</span></h3>' +
+        '<div class="desk-grid' + (animate ? ' stagger' : '') + '">' + groups[cur].map(d => deskCard(d, opts)).join('') + '</div>'
+      : '<p class="room-hint">Pilih ruangan di atas untuk melihat mejanya.</p>';
+
+    el.innerHTML = '<div class="room-picker" role="group" aria-label="Pilih ruangan">' + cards + '</div>' + body;
+
+    if (!el._roomBound) {
+      el._roomBound = true;
+      el.addEventListener('click', e => {
+        const btn = e.target.closest('.room-card');
+        if (!btn || !el.contains(btn)) return;
+        el.dataset.room = btn.dataset.room;
+        try { const u = new URL(location.href); u.searchParams.set('ruang', btn.dataset.room); history.replaceState(null, '', u); } catch (err) {}
+        renderBoard(el, el._payload, el._opts, true);
+      });
+    }
     tick();
+    if (fromClick) { const z = el.querySelector('.zone'); if (z) z.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
   }
 
   function renderMonitor(el, payload) {

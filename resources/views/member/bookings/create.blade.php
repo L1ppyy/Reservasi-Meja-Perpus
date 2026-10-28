@@ -2,11 +2,12 @@
 @section('title', 'Booking Meja')
 @section('content')
 <div class="page-head anim-in">
-    <div><h1>Booking meja</h1><span class="muted">Jam operasional {{ $openTime }}–{{ $closeTime }}. Jam yang bentrok otomatis dinonaktifkan.</span></div>
+    <div><h1>Booking meja</h1><span class="muted">Jam operasional mengikuti tanggal yang dipilih: Senin–Kamis 08.00–15.00, Jumat tutup, Sabtu–Minggu 08.00–20.00. Jam yang bentrok otomatis dinonaktifkan.</span></div>
 </div>
 
 <form method="POST" action="{{ route('bookings.store') }}" class="card anim-in" id="bk-form">
     @csrf
+    <div id="room-pick" class="room-pick"></div>
     <div class="row">
         <div>
             <label for="desk_id">Pilih meja</label>
@@ -64,6 +65,63 @@
 @endsection
 
 @push('scripts')
+<style>
+    .room-pick{margin-bottom:1.1rem}
+    .room-pick:empty{display:none}
+    .room-pills{display:flex;flex-wrap:wrap;gap:.5rem}
+    .room-pill{position:relative;display:block;margin:0;font-weight:inherit}
+    .room-pill input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
+    .room-pill span{display:inline-flex;align-items:center;padding:.55rem .95rem;border:1.5px solid var(--line);border-radius:999px;background:#fff;font-weight:600;font-size:.88rem;color:var(--ink-2);transition:background .15s,border-color .15s,color .15s}
+    .room-pill:hover span{border-color:var(--ink-3)}
+    .room-pill input:checked + span{background:var(--brand);border-color:var(--brand);color:#fff}
+    .room-pill input:focus-visible + span{box-shadow:0 0 0 4px var(--brand-ring)}
+    .room-pick small{display:block;margin-top:.5rem}
+    @media (max-width:520px){ #bk-form .row>*{min-width:100%} }   /* HP: tiap isian selebar form agar nama meja tidak terpotong */
+</style>
+<script>
+// [RUANGAN] Pilih ruangan dulu, lalu daftar meja hanya berisi meja ruangan itu.
+// Daftar ruangan dibaca dari <optgroup> pada <select> yang sudah dirender server; bila skrip ini gagal,
+// form tetap berfungsi seperti biasa (semua meja terkelompok per ruangan).
+(function () {
+    const sel = document.getElementById('desk_id'), box = document.getElementById('room-pick');
+    if (!sel || !box) return;
+
+    const rooms = Array.from(sel.querySelectorAll('optgroup')).map(g => ({
+        name: g.label,
+        desks: Array.from(g.querySelectorAll('option')).map(o => ({ value: o.value, text: o.textContent.trim() })),
+    })).filter(r => r.desks.length);
+    if (rooms.length < 2) return;   // hanya satu ruangan: tidak perlu memilih ruangan
+
+    const short = z => z.replace(/^(Ruang Baca|Ruang)\s+/, '');
+    let current = Math.max(0, rooms.findIndex(r => r.desks.some(d => d.value === sel.value)));
+
+    box.innerHTML = '<label>Pilih ruangan</label><div class="room-pills" role="radiogroup" aria-label="Pilih ruangan"></div>' +
+        '<small class="muted" id="room-count" aria-live="polite"></small>';
+    const pills = box.querySelector('.room-pills'), countEl = box.querySelector('#room-count');
+
+    function show(i, notify) {
+        current = i;
+        const keep = sel.value;
+        sel.innerHTML = '';
+        rooms[i].desks.forEach(d => { const o = document.createElement('option'); o.value = d.value; o.textContent = d.text; sel.appendChild(o); });
+        sel.value = rooms[i].desks.some(d => d.value === keep) ? keep : rooms[i].desks[0].value;
+        countEl.textContent = rooms[i].desks.length + ' meja di ' + short(rooms[i].name);
+        if (notify) sel.dispatchEvent(new Event('change', { bubbles: true }));   // muat ulang jam untuk meja baru
+    }
+
+    rooms.forEach((r, i) => {
+        const l = document.createElement('label'), inp = document.createElement('input'), sp = document.createElement('span');
+        l.className = 'room-pill';
+        inp.type = 'radio'; inp.name = 'room'; inp.value = String(i); inp.checked = i === current;
+        inp.setAttribute('form', 'tanpa-form');   // pilihan ruangan hanya untuk tampilan, tidak ikut terkirim
+        sp.textContent = short(r.name);
+        l.appendChild(inp); l.appendChild(sp); pills.appendChild(l);
+        inp.addEventListener('change', () => { if (inp.checked) show(i, true); });
+    });
+
+    show(current, false);
+})();
+</script>
 <script>
 (function () {
     const deskEl = document.getElementById('desk_id'), dateEl = document.getElementById('date'),

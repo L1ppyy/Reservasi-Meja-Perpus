@@ -17,6 +17,8 @@ return [
     'open_time'  => env('LIB_OPEN_TIME', '08:00'),
     'close_time' => env('LIB_CLOSE_TIME', '15:00'),
     'open_days'  => [0, 1, 2, 3, 4, 6],
+    'weekend_open_time'  => env('LIB_WEEKEND_OPEN_TIME', '08:00'),
+    'weekend_close_time' => env('LIB_WEEKEND_CLOSE_TIME', '20:00'),
 
     // Jam mulai booking hanya boleh kelipatan menit ini
     'slot_minutes' => 30,

@@ -27,12 +27,14 @@ class ApiController extends Controller
             'duration' => ['required', 'integer', Rule::in(config('library.durations'))],
         ]);
 
-        $slots = $this->service->slots($desk, Carbon::createFromFormat('Y-m-d', $data['date'])->startOfDay(), (int) $data['duration'], $request->user());
+        $date = Carbon::createFromFormat('Y-m-d', $data['date'])->startOfDay();
+        $slots = $this->service->slots($desk, $date, (int) $data['duration'], $request->user());
+        $hours = $this->service->getOperatingHours($date);
 
         return response()->json([
-            'open'   => config('library.open_time'),
-            'close'  => config('library.close_time'),
-            'closed' => empty($slots),
+            'open'   => $hours['open'] ?? null,
+            'close'  => $hours['close'] ?? null,
+            'closed' => $hours === null,
             'slots'  => $slots,
         ]);
     }
