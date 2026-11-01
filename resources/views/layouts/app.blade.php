@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#171948">
-    <title>@yield('title', 'Libra Seat') | Perpustakaan Kota Bogor</title>
+    <title>@yield('title', 'Libra Seat') | Perpustakaan & Galeri Kota Bogor</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -29,7 +29,7 @@
     <aside class="side" id="side" aria-label="Menu admin">
         <a class="side-brand" href="{{ route('admin.dashboard') }}">
             <x-brand-logo variant="mark" :size="38"/>
-            <span><b>Libra Seat</b><small>Perpustakaan Kota Bogor</small></span>
+            <span><b>Libra Seat</b><small>Perpustakaan & Galeri Kota Bogor</small></span>
         </a>
 
         <nav class="side-nav">
@@ -77,7 +77,7 @@
     <div class="mnav-in">
         <a class="brand" href="{{ url('/') }}">
             <x-brand-logo variant="mark" :size="36"/>
-            <span><b>Libra Seat</b><small>Perpustakaan Kota Bogor</small></span>
+            <span><b>Libra Seat</b><small>Perpustakaan & Galeri Kota Bogor</small></span>
         </a>
         <nav class="links" aria-label="Menu utama">
             <a class="mlink {{ request()->routeIs('denah') ? 'on' : '' }}" href="{{ route('denah') }}"><x-icon name="desks"/>Denah meja</a>

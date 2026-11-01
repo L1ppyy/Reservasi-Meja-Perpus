@@ -134,7 +134,7 @@
       if (pref.get('sound') !== 'off' && playBeep()) done.push('suara');
       if ('vibrate' in navigator && pref.get('vibrate') !== 'off' && navigator.vibrate([200, 100, 200])) done.push('getar');
       if (supported && Notification.permission === 'granted') {
-        try { new Notification('Perpustakaan Kota Bogor', { body: 'Ini contoh pengingat dari Libra Seat.' }); done.push('notifikasi'); } catch (e) {}
+        try { new Notification('Perpustakaan & GaleriKota Bogor', { body: 'Ini contoh pengingat dari Libra Seat.' }); done.push('notifikasi'); } catch (e) {}
       }
       $('#np-test-msg').textContent = done.length
         ? 'Pengingat contoh dikirim: ' + done.join(', ') + '.'

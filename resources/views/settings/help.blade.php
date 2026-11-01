@@ -62,9 +62,9 @@
             @endforeach
         </ul>
     @else
-        <p class="muted" style="margin:.3rem 0 0">Silakan tanyakan langsung kepada petugas di meja layanan Perpustakaan Kota Bogor.</p>
+        <p class="muted" style="margin:.3rem 0 0">Silakan tanyakan langsung kepada petugas di meja layanan Perpustakaan & Galeri Kota Bogor.</p>
     @endif
 </section>
 
-<p class="about">{{ $appName }} · Perpustakaan Kota Bogor · Versi {{ $version }}</p>
+<p class="about">{{ $appName }} · Perpustakaan & Galeri Kota Bogor · Versi {{ $version }}</p>
 @endsection

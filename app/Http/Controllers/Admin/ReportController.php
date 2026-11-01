@@ -79,6 +79,79 @@ class ReportController extends Controller
 
         $purposeTotal = (int) $purposeStats->sum('total');
 
+        // Statistik pengguna: hanya booking yang valid pada periode laporan.
+        // Booking dibatalkan dan no-show tidak dihitung sebagai aktivitas penggunaan.
+        $validStatuses = [Booking::BOOKED, Booking::ACTIVE, Booking::COMPLETED];
+        $userBookingStats = DB::table('bookings')
+            ->join('users', 'users.id', '=', 'bookings.user_id')
+            ->whereBetween('bookings.start_at', [$from, $to])
+            ->whereIn('bookings.status', $validStatuses)
+            ->select(
+                'users.id as user_id',
+                'users.name as user_name',
+                'users.member_id as member_id',
+                DB::raw('COUNT(bookings.id) as total_bookings')
+            )
+            ->groupBy('users.id', 'users.name', 'users.member_id')
+            ->orderByDesc('total_bookings')
+            ->orderBy('users.name')
+            ->limit(10)
+            ->get();
+
+        $topUserIds = $userBookingStats->pluck('user_id')->all();
+        $deskByUser = collect();
+        $purposeByUser = collect();
+
+        if (!empty($topUserIds)) {
+            $deskByUser = DB::table('bookings')
+                ->leftJoin('desks', 'desks.id', '=', 'bookings.desk_id')
+                ->whereBetween('bookings.start_at', [$from, $to])
+                ->whereIn('bookings.status', $validStatuses)
+                ->whereIn('bookings.user_id', $topUserIds)
+                ->select(
+                    'bookings.user_id',
+                    DB::raw("COALESCE(desks.code, 'Meja dihapus') as desk_code"),
+                    DB::raw('COUNT(bookings.id) as total')
+                )
+                ->groupBy('bookings.user_id', 'desks.code')
+                ->orderByDesc('total')
+                ->get()
+                ->groupBy('user_id');
+
+            $purposeByUser = DB::table('bookings')
+                ->whereBetween('start_at', [$from, $to])
+                ->whereIn('bookings.status', $validStatuses)
+                ->whereIn('bookings.user_id', $topUserIds)
+                ->select('user_id', 'purpose', DB::raw('COUNT(*) as total'))
+                ->groupBy('user_id', 'purpose')
+                ->orderByDesc('total')
+                ->get()
+                ->groupBy('user_id');
+        }
+
+        $userPurposeLabels = [
+            'membaca' => 'Membaca',
+            'tugas' => 'Mengerjakan tugas',
+            'belajar' => 'Belajar',
+            'penelitian' => 'Penelitian / mencari referensi',
+            'diskusi' => 'Diskusi kelompok',
+            'membaca_bersama' => 'Membaca bersama',
+            'lainnya' => 'Keperluan lainnya',
+        ];
+
+        $userBookingStats->transform(function ($user) use ($deskByUser, $purposeByUser, $userPurposeLabels) {
+            $userDesks = $deskByUser->get($user->user_id, collect());
+            $userPurposes = $purposeByUser->get($user->user_id, collect());
+            $user->favorite_desk = $userDesks->first()->desk_code ?? '—';
+            $purpose = $userPurposes->first()->purpose ?? null;
+            $user->top_purpose = $purpose === null
+                ? '—'
+                : ($userPurposeLabels[$purpose] ?? ucwords(str_replace('_', ' ', $purpose)));
+            return $user;
+        });
+
+        $maxUserBookings = max(1, (int) $userBookingStats->max('total_bookings'));
+
         $hours = Booking::whereBetween('start_at', [$from, $to])
             ->whereNotIn('status', [Booking::CANCELLED, Booking::NO_SHOW])
             ->select(DB::raw('HOUR(start_at) as h'), DB::raw('COUNT(*) as total'))
@@ -97,6 +170,7 @@ class ReportController extends Controller
             'sessions' => $sessions, 'usedMinutes' => $usedMinutes,
             'topDesks' => $topDesks, 'busiest' => $busiest,
             'purposeStats' => $purposeStats, 'purposeTotal' => $purposeTotal,
+            'userBookingStats' => $userBookingStats, 'maxUserBookings' => $maxUserBookings,
         ]);
     }
 

@@ -58,10 +58,38 @@
       '<div class="cap">👤 ' + esc(d.capacity) + ' orang</div></a>';
   }
 
-  /* [RUANGAN] Denah pengunjung: pilih ruangan dulu, lalu hanya meja ruangan itu yang tampil. */
+  /* [RUANGAN] Denah pengunjung: pilih ruangan dulu. Setelah dipilih, kartu ruangan mengecil menjadi
+     bar yang menempel di atas, sehingga meja mendapat seluruh layar dan pindah ruangan cukup satu ketukan. */
+  const ROOM_ICONS = {
+    baca: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    referensi: '<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',
+    multimedia: '<path d="m10 7 5 3-5 3Z"/><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M12 17v4"/><path d="M8 21h8"/>',
+    grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  };
+  const roomIcon = (kind, size) => '<svg class="ico" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + ROOM_ICONS[kind] + '</svg>';
+  const roomKind = z => /multimedia/i.test(z) ? 'multimedia' : /referensi/i.test(z) ? 'referensi' : 'baca';
+
   function roomName(z) {
     const m = /^(Ruang Baca|Ruang)\s+(.+)$/.exec(z);
     return m ? { kicker: m[1], name: m[2] } : { kicker: '', name: z };
+  }
+
+  // Tingkat ketersediaan satu ruangan: penuh / terbatas (seperempat atau kurang) / tersedia
+  function roomLevel(free, n) {
+    if (free === 0) return { cls: 'full', text: 'Penuh' };
+    if (free / n <= 0.25) return { cls: 'few', text: 'Terbatas' };
+    return { cls: 'ok', text: 'Tersedia' };
+  }
+
+  // Tinggi bar yang sudah menempel di atas halaman (navbar), agar bar ruangan berhenti tepat di bawahnya
+  function stickyOffset() {
+    let h = 0;
+    document.querySelectorAll('.mnav, .mobilebar').forEach(n => {
+      const st = getComputedStyle(n);
+      if (st.display !== 'none' && (st.position === 'sticky' || st.position === 'fixed')) h = Math.max(h, n.offsetHeight);
+    });
+    return h;
   }
 
   function renderBoard(el, payload, opts, fromClick) {
@@ -73,45 +101,80 @@
     const zones = Object.keys(groups);
     if (!zones.length) { el.innerHTML = '<div class="empty">Belum ada meja aktif.</div>'; tick(); return; }
 
-    // Ruangan terpilih bertahan antar-penyegaran otomatis (disimpan di el.dataset) dan di alamat (?ruang=).
+    // Ruangan terpilih bertahan antar-penyegaran otomatis (el.dataset) dan di alamat (?ruang=).
     if (el.dataset.room === undefined) {
       const q = new URLSearchParams(location.search).get('ruang');
       el.dataset.room = q && groups[q] ? q : '';
     }
     const cur = groups[el.dataset.room] ? el.dataset.room : '';
-    const animate = fromClick || el._animatedRoom !== cur;   // animasi masuk hanya saat ruangan dipilih, bukan tiap penyegaran 10 detik
+    const animate = fromClick || el._animatedRoom !== cur;   // animasi masuk hanya saat berpindah tampilan, bukan tiap penyegaran 10 detik
     el._animatedRoom = cur;
 
-    const cards = zones.map(z => {
-      const ds = groups[z], n = ds.length, c = k => ds.filter(d => d.status === k).length, nm = roomName(z);
-      const bar = ['available', 'almost', 'booked', 'in_use']
-        .map(k => c(k) ? '<i class="s-' + k + '" style="flex:' + c(k) + '"></i>' : '').join('');
-      return '<button type="button" class="room-card' + (z === cur ? ' on' : '') + '" data-room="' + esc(z) + '" aria-pressed="' + (z === cur) + '">' +
-        '<span class="rc-kicker">' + esc(nm.kicker) + '</span>' +
-        '<span class="rc-name">' + esc(nm.name) + '</span>' +
-        '<span class="rc-stat"><b>' + c('available') + '</b> dari ' + n + ' meja kosong</span>' +
-        '<span class="rc-bar" aria-hidden="true">' + bar + '</span></button>';
-    }).join('');
+    const stat = z => {
+      const ds = groups[z], n = ds.length, free = ds.filter(d => d.status === 'available').length;
+      return { ds, n, free, lv: roomLevel(free, n), nm: roomName(z) };
+    };
 
-    const body = cur
-      ? '<h3 class="zone">' + esc(cur) + ' <span class="count">' + groups[cur].length + ' meja</span></h3>' +
-        '<div class="desk-grid' + (animate ? ' stagger' : '') + '">' + groups[cur].map(d => deskCard(d, opts)).join('') + '</div>'
-      : '<p class="room-hint">Pilih ruangan di atas untuk melihat mejanya.</p>';
+    let html;
+    if (!cur) {
+      // Tampilan awal: kartu ruangan besar dengan "mini denah" (satu kotak kecil per meja, berwarna sesuai status)
+      html = '<div class="room-picker' + (animate ? ' stagger' : '') + '" role="group" aria-label="Pilih ruangan">' + zones.map(z => {
+        const s = stat(z);
+        return '<button type="button" class="room-card lv-' + s.lv.cls + '" data-room="' + esc(z) + '" aria-label="' + esc(z) + ', ' + s.free + ' dari ' + s.n + ' meja kosong">' +
+          '<span class="rc-top"><span class="rc-ico">' + roomIcon(roomKind(z), 22) + '</span><span class="rc-badge">' + s.lv.text + '</span></span>' +
+          '<span class="rc-kicker">' + esc(s.nm.kicker) + '</span>' +
+          '<span class="rc-name">' + esc(s.nm.name) + '</span>' +
+          '<span class="rc-free"><b>' + s.free + '</b><em>meja kosong<small>dari ' + s.n + ' meja</small></em></span>' +
+          '<span class="rc-dots" aria-hidden="true">' + s.ds.map(d => '<i class="s-' + d.status + '"></i>').join('') + '</span>' +
+          '<span class="rc-go">Lihat meja ' + roomIcon('arrow', 16) + '</span></button>';
+      }).join('') + '</div>';
+    } else {
+      // Ruangan sudah dipilih: bar ringkas yang menempel + meja ruangan itu saja
+      html = '<div class="room-bar"><button type="button" class="room-all" data-room="" aria-label="Semua ruangan">' + roomIcon('grid', 16) + '<span>Semua ruangan</span></button>' +
+        '<div class="room-chips" role="group" aria-label="Pilih ruangan">' + zones.map(z => {
+          const s = stat(z);
+          return '<button type="button" class="room-chip' + (z === cur ? ' on' : '') + '" data-room="' + esc(z) + '" aria-pressed="' + (z === cur) + '" aria-label="' + esc(z) + ', ' + s.free + ' meja kosong">' +
+            roomIcon(roomKind(z), 16) + '<span class="ch-name">' + esc(s.nm.name) + '</span><span class="ch-free lv-' + s.lv.cls + '">' + s.free + '</span></button>';
+        }).join('') + '</div></div>' +
+        '<h3 class="zone">' + esc(cur) + ' <span class="count">' + groups[cur].length + ' meja</span></h3>' +
+        '<div class="desk-grid' + (animate ? ' stagger' : '') + '">' + groups[cur].map(d => deskCard(d, opts)).join('') + '</div>';
+    }
+    el.innerHTML = html;
 
-    el.innerHTML = '<div class="room-picker" role="group" aria-label="Pilih ruangan">' + cards + '</div>' + body;
+    const bar = el.querySelector('.room-bar');
+    if (bar) {
+      bar.style.top = stickyOffset() + 'px';
+      const chips = bar.querySelector('.room-chips'), on = bar.querySelector('.room-chip.on');
+      if (chips && on) {   // chip aktif di tengah daftar (dihitung dari posisi tampil, bukan offsetLeft)
+        const cr = chips.getBoundingClientRect(), or = on.getBoundingClientRect();
+        chips.scrollLeft += (or.left - cr.left) - (cr.width - or.width) / 2;
+      }
+    }
 
     if (!el._roomBound) {
       el._roomBound = true;
       el.addEventListener('click', e => {
-        const btn = e.target.closest('.room-card');
+        const btn = e.target.closest('.room-card, .room-chip, .room-all');
         if (!btn || !el.contains(btn)) return;
-        el.dataset.room = btn.dataset.room;
-        try { const u = new URL(location.href); u.searchParams.set('ruang', btn.dataset.room); history.replaceState(null, '', u); } catch (err) {}
+        el.dataset.room = btn.dataset.room || '';
+        try {
+          const u = new URL(location.href);
+          if (el.dataset.room) u.searchParams.set('ruang', el.dataset.room); else u.searchParams.delete('ruang');
+          history.replaceState(null, '', u);
+        } catch (err) {}
         renderBoard(el, el._payload, el._opts, true);
       });
     }
     tick();
-    if (fromClick) { const z = el.querySelector('.zone'); if (z) z.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+
+    // Setelah berpindah ruangan, pastikan judul ruangan terlihat di bawah bar yang menempel
+    if (fromClick) {
+      const z = el.querySelector('.zone'), b = el.querySelector('.room-bar');
+      if (z && b) {
+        const limit = stickyOffset() + b.offsetHeight + 8, top = z.getBoundingClientRect().top;
+        if (top < limit || top > window.innerHeight * 0.7) window.scrollTo({ top: window.scrollY + top - limit, behavior: 'smooth' });
+      }
+    }
   }
 
   function renderMonitor(el, payload) {
@@ -191,7 +254,7 @@
     toast(msg, danger);
     beep();
     if ('Notification' in window && Notification.permission === 'granted') {
-      try { new Notification('Perpustakaan Kota Bogor', { body: msg }); } catch (e) {}
+      try { new Notification('Perpustakaan & Galeri Kota Bogor', { body: msg }); } catch (e) {}
     }
   }
 
