@@ -140,26 +140,72 @@ class DeskController extends Controller
     {
         $service->sync();
 
-        if (Booking::where('desk_id', $desk->id)->where('status', Booking::ACTIVE)->exists()) {
-            return back()->withErrors(['desk' => "Meja {$desk->code} sedang digunakan pengunjung. Tunggu sampai sesi selesai sebelum menghapus."]);
+        // Samakan urutan lock dengan alur booking/check-in dan toggle:
+        // user -> desk -> booking. Ini mencegah penghapusan berjalan bersamaan
+        // dengan check-in atau pembuatan booking pada meja yang sama.
+        $result = DB::transaction(function () use ($desk, $service) {
+            $userIds = Booking::holding()
+                ->where('desk_id', $desk->id)
+                ->distinct()
+                ->orderBy('user_id')
+                ->pluck('user_id');
+
+            foreach ($userIds as $userId) {
+                User::whereKey($userId)->lockForUpdate()->first();
+            }
+
+            $lockedDesk = Desk::whereKey($desk->id)->lockForUpdate()->first();
+            if (!$lockedDesk) {
+                abort(404);
+            }
+
+            // Locking read memastikan check-in yang baru commit terlihat,
+            // termasuk pada MySQL dengan isolation REPEATABLE READ.
+            $activeBooking = Booking::where('desk_id', $lockedDesk->id)
+                ->where('status', Booking::ACTIVE)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($activeBooking) {
+                return [
+                    'in_use' => true,
+                    'code' => $lockedDesk->code,
+                    'cancelled' => 0,
+                ];
+            }
+
+            // Ambil booking mendatang dengan current read, lalu batalkan
+            // seluruhnya dalam transaksi yang sama dengan soft-delete meja.
+            $future = Booking::where('desk_id', $lockedDesk->id)
+                ->where('status', Booking::BOOKED)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($future as $booking) {
+                $service->cancel($booking, 'admin', 'Meja dihapus oleh admin');
+            }
+
+            $code = $lockedDesk->code;
+            $lockedDesk->update(['code' => "{$code}#hapus{$lockedDesk->id}"]);
+            $lockedDesk->delete();
+
+            return [
+                'in_use' => false,
+                'code' => $code,
+                'cancelled' => $future->count(),
+            ];
+        }, 3);
+
+        if ($result['in_use']) {
+            return back()->withErrors([
+                'desk' => "Meja {$result['code']} sedang digunakan pengunjung. Tunggu sampai sesi selesai sebelum menghapus.",
+            ]);
         }
-
-        // Booking mendatang di meja ini dibatalkan otomatis, sama seperti saat nonaktifkan
-        $future = Booking::where('desk_id', $desk->id)->where('status', Booking::BOOKED)->get();
-        foreach ($future as $b) {
-            $service->cancel($b, 'admin', 'Meja dihapus oleh admin');
-        }
-
-        $code = $desk->code;
-
-        // Bebaskan kode meja: kolom `code` unik di database, sedangkan baris yang di-soft-delete
-        // tetap ada. Tanpa langkah ini, kode lama (mis. "MEJA 01") tidak bisa dipakai lagi oleh
-        // meja baru. Riwayat booking & laporan tetap menunjuk ke baris ini lewat id-nya.
-        $desk->update(['code' => "{$code}#hapus{$desk->id}"]);
-        $desk->delete();
 
         return redirect()->route('admin.desks.index')->with('success',
-            "Meja {$code} berhasil dihapus." . ($future->count() ? " {$future->count()} booking mendatang dibatalkan." : ''));
+            "Meja {$result['code']} berhasil dihapus." . ($result['cancelled'] ? " {$result['cancelled']} booking mendatang dibatalkan." : ''));
     }
 
     public function qr(Desk $desk)
