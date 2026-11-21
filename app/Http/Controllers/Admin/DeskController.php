@@ -208,7 +208,19 @@ class DeskController extends Controller
                 }
 
                 $code = $lockedDesk->code;
-                $lockedDesk->update(['code' => "{$code}#hapus{$lockedDesk->id}"]);
+
+                // Bebaskan kode unik lama tanpa melewati batas kolom code (max 30),
+                // termasuk ketika kode meja aslinya sudah sepanjang batas validasi.
+                $attempt = 0;
+                do {
+                    $releasedCode = 'DEL-' . substr(hash('sha256', $lockedDesk->id . ':' . $attempt), 0, 26);
+                    $attempt++;
+                } while (DB::table('desks')
+                    ->where('code', $releasedCode)
+                    ->where('id', '!=', $lockedDesk->id)
+                    ->exists());
+
+                $lockedDesk->update(['code' => $releasedCode]);
                 $lockedDesk->delete();
 
                 return [
