@@ -24,4 +24,4 @@ Seeder tersebut tidak akan membuat akun pengguna.
 
 ## Catatan untuk instalasi lama
 
-Perubahan ini tidak menghapus atau mengubah akun yang sudah ada di database. Bila instalasi sebelumnya pernah membuat akun admin dengan password bawaan, ubah password akun tersebut segera melalui mekanisme ganti password aplikasi sebelum sistem digunakan.
+Perubahan ini tidak menghapus atau mengubah akun yang sudah ada di database. Bila instalasi sebelumnya pernah membuat akun admin dengan password bawaan, ubah password akun tersebut segera melalui mekanisme ganti password aplikasi sebelum sistem digunakan. Menghapus kredensial dari file saat ini juga tidak menghapus salinan pada riwayat commit Git; karena itu, rotasi password tetap wajib untuk akun lama yang mungkin pernah memakai kredensial tersebut.
