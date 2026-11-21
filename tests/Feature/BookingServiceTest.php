@@ -42,7 +42,7 @@ class BookingServiceTest extends TestCase
     public function test_booking_is_rejected_on_friday_when_library_is_closed(): void
     {
         $this->expectException(BookingException::class);
-        $this->expectExceptionMessage('Perpustakaan tutup pada hari tersebut.');
+        $this->expectExceptionMessage('Perpustakaan tutup setiap hari Jumat.');
 
         app(BookingService::class)->create(
             $this->makeUser(),
@@ -57,7 +57,7 @@ class BookingServiceTest extends TestCase
     {
         $booking = app(BookingService::class)->create(
             $this->makeUser(),
-            $this->makeDesk(),
+            $this->makeDesk('Ruang Baca Saleh Danasmita'),   // satu-satunya ruang yang buka sampai 20:00 di akhir pekan
             Carbon::parse('2026-10-31 18:00:00'), // Sabtu, tutup 20:00
             120,
             'membaca'
@@ -118,6 +118,64 @@ class BookingServiceTest extends TestCase
         $this->assertSame($end->format('Y-m-d H:i:s'), $booking->checked_out_at->format('Y-m-d H:i:s'));
     }
 
+    public function test_extension_is_rejected_when_it_overlaps_another_booking_owned_by_same_user(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-10-28 10:00:00'));
+
+        $user = $this->makeUser();
+        $activeDesk = $this->makeDesk();
+        $otherDesk = $this->makeDesk();
+
+        $activeBooking = $this->makeBooking($user, $activeDesk, [
+            'start_at' => Carbon::parse('2026-10-28 09:00:00'),
+            'end_at' => Carbon::parse('2026-10-28 11:00:00'),
+            'status' => Booking::ACTIVE,
+            'checked_in_at' => Carbon::parse('2026-10-28 09:00:00'),
+        ]);
+
+        $this->makeBooking($user, $otherDesk, [
+            'start_at' => Carbon::parse('2026-10-28 11:00:00'),
+            'end_at' => Carbon::parse('2026-10-28 12:00:00'),
+            'status' => Booking::BOOKED,
+        ]);
+
+        try {
+            app(BookingService::class)->extend($activeBooking, 30);
+            $this->fail('Perpanjangan yang bertabrakan dengan booking pengguna sendiri seharusnya ditolak.');
+        } catch (BookingException $e) {
+            $this->assertStringContainsString('booking lain yang bertabrakan', $e->getMessage());
+        }
+
+        $this->assertSame('2026-10-28 11:00:00', $activeBooking->fresh()->end_at->format('Y-m-d H:i:s'));
+    }
+
+    public function test_extension_is_allowed_when_it_does_not_overlap_another_booking_owned_by_same_user(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-10-28 10:00:00'));
+
+        $user = $this->makeUser();
+        $activeDesk = $this->makeDesk();
+        $otherDesk = $this->makeDesk();
+
+        $activeBooking = $this->makeBooking($user, $activeDesk, [
+            'start_at' => Carbon::parse('2026-10-28 09:00:00'),
+            'end_at' => Carbon::parse('2026-10-28 11:00:00'),
+            'status' => Booking::ACTIVE,
+            'checked_in_at' => Carbon::parse('2026-10-28 09:00:00'),
+        ]);
+
+        $this->makeBooking($user, $otherDesk, [
+            'start_at' => Carbon::parse('2026-10-28 12:00:00'),
+            'end_at' => Carbon::parse('2026-10-28 13:00:00'),
+            'status' => Booking::BOOKED,
+        ]);
+
+        $extended = app(BookingService::class)->extend($activeBooking, 30);
+
+        $this->assertSame('2026-10-28 11:30:00', $extended->fresh()->end_at->format('Y-m-d H:i:s'));
+        $this->assertSame(30, $extended->fresh()->extended_minutes);
+    }
+
     private function makeUser(string $email = 'member@example.test'): User
     {
         static $counter = 0;
@@ -132,7 +190,7 @@ class BookingServiceTest extends TestCase
         ]);
     }
 
-    private function makeDesk(): Desk
+    private function makeDesk(string $zone = 'Ruang Referensi'): Desk
     {
         static $counter = 0;
         $counter++;
@@ -140,7 +198,7 @@ class BookingServiceTest extends TestCase
         return Desk::create([
             'code' => sprintf('TEST-%02d', $counter),
             'name' => 'Meja Test ' . $counter,
-            'zone' => 'Ruang Referensi',
+            'zone' => $zone,
             'capacity' => 1,
             'is_active' => true,
         ]);

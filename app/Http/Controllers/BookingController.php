@@ -6,13 +6,14 @@ use App\Exceptions\BookingException;
 use App\Models\Booking;
 use App\Models\Desk;
 use App\Services\BookingService;
+use App\Services\InAppNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 class BookingController extends Controller
 {
-    public function __construct(private BookingService $service)
+    public function __construct(private BookingService $service, private InAppNotificationService $notifications)
     {
     }
 
@@ -42,8 +43,7 @@ class BookingController extends Controller
             'durations'  => config('library.durations'),
             'minDate'    => today()->toDateString(),
             'maxDate'    => today()->addDays((int) config('library.max_advance_days'))->toDateString(),
-            'openTime'   => config('library.open_time'),
-            'closeTime'  => config('library.close_time'),
+            'scheduleLines' => $this->service->scheduleLines(),
         ]);
     }
 
@@ -77,6 +77,15 @@ class BookingController extends Controller
         } catch (BookingException $e) {
             return back()->withInput()->withErrors(['booking' => $e->getMessage()]);
         }
+
+        $booking->load('desk');
+        $this->notifications->sendOnce(
+            $request->user(),
+            'booking_created',
+            'Booking berhasil dibuat',
+            'Booking ' . $booking->code . ' di meja ' . $booking->desk->code . ' sudah tercatat. Jangan lupa check-in saat tiba.',
+            $booking,
+        );
 
         return redirect()->route('bookings.show', $booking)
             ->with('success', 'Booking berhasil! Scan QR di meja saat tiba untuk check-in.');

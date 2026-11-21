@@ -1,0 +1,906 @@
+
+--- a/app/Http/Controllers/Admin/ReportController.php	2026-11-19 04:03:07.955524498 +0000
++++ b/app/Http/Controllers/Admin/ReportController.php	2026-11-20 07:36:43.334585856 +0000
+@@ -157,8 +157,10 @@
+             ->select(DB::raw('HOUR(start_at) as h'), DB::raw('COUNT(*) as total'))
+             ->groupBy('h')->orderBy('h')->pluck('total', 'h');
+ 
+-        $openHour  = (int) substr(config('library.open_time'), 0, 2);
+-        $closeHour = (int) substr(config('library.close_time'), 0, 2);
++        // Jangkauan jam semua ruang (termasuk Sabtu–Minggu sampai 20.00), bukan hanya jam hari kerja.
++        $schedule  = app(\App\Services\BookingService::class);
++        $openHour  = $schedule->earliestOpenHour();
++        $closeHour = $schedule->latestCloseHour();
+         $busiest   = [];
+         for ($h = $openHour; $h < max($closeHour, $openHour + 1); $h++) {
+             $busiest[$h] = (int) ($hours[$h] ?? 0);
+
+--- a/app/Http/Controllers/ApiController.php	2026-11-19 04:03:07.955545141 +0000
++++ b/app/Http/Controllers/ApiController.php	2026-11-20 07:36:43.334292879 +0000
+@@ -35,12 +35,13 @@
+ 
+         $date = Carbon::createFromFormat('Y-m-d', $data['date'])->startOfDay();
+         $slots = $this->service->slots($desk, $date, (int) $data['duration'], $request->user());
+-        $hours = $this->service->getOperatingHours($date);
++        $hours = $this->service->getOperatingHours($date, (string) $desk->zone);
+ 
+         return response()->json([
+             'open'   => $hours['open'] ?? null,
+             'close'  => $hours['close'] ?? null,
+             'closed' => $hours === null,
++            'reason' => $hours === null ? $this->service->closureReason($date, (string) $desk->zone) : null,
+             'slots'  => $slots,
+         ]);
+     }
+
+--- a/app/Http/Controllers/BookingController.php	2026-11-19 04:03:07.955563326 +0000
++++ b/app/Http/Controllers/BookingController.php	2026-11-20 07:36:43.334895092 +0000
+@@ -42,8 +42,7 @@
+             'durations'  => config('library.durations'),
+             'minDate'    => today()->toDateString(),
+             'maxDate'    => today()->addDays((int) config('library.max_advance_days'))->toDateString(),
+-            'openTime'   => config('library.open_time'),
+-            'closeTime'  => config('library.close_time'),
++            'scheduleLines' => $this->service->scheduleLines(),
+         ]);
+     }
+ 
+
+--- a/app/Http/Controllers/SettingsController.php	2026-11-19 04:03:07.955607107 +0000
++++ b/app/Http/Controllers/SettingsController.php	2026-11-20 07:36:53.461348162 +0000
+@@ -3,6 +3,7 @@
+ namespace App\Http\Controllers;
+ 
+ use App\Models\User;
++use App\Services\BookingService;
+ use Carbon\Carbon;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\Auth;
+@@ -258,9 +259,7 @@
+         $c = fn (string $key, $default = null) => config('library.' . $key, $default);
+         $a = fn (string $route, string $text) => '<a href="' . e(route($route)) . '">' . e($text) . '</a>';
+ 
+-        $open      = e($c('open_time', '08:00'));
+-        $close     = e($c('close_time', '15:00'));
+-        $days      = $this->describeDays((array) $c('open_days', [1, 2, 3, 4, 5, 6]));
++        $schedule  = '<ul>' . implode('', array_map(fn ($l) => '<li>' . e($l) . '</li>', app(BookingService::class)->scheduleLines())) . '</ul>';
+         $slot      = (int) $c('slot_minutes', 30);
+         $advance   = (int) $c('max_advance_days', 7);
+         $maxActive = (int) $c('max_active_bookings', 2);
+@@ -276,15 +275,15 @@
+                 ['q' => 'Bagaimana cara booking meja?',
+                  'a' => 'Buka menu ' . $a('bookings.create', 'Booking meja') . ', pilih meja, tanggal, dan durasi, lalu pilih jam mulai yang tersedia. Anda juga bisa memilih meja langsung dari ' . $a('denah', 'Denah meja') . '. Setelah booking berhasil, meja dicadangkan untuk Anda.'],
+                 ['q' => 'Kapan saja booking bisa dibuat?',
+-                 'a' => 'Booking tersedia pada hari <b>' . e($days) . '</b>, pukul <b>' . $open . '–' . $close . '</b>. Jam mulai dipilih per ' . $slot . ' menit, dan booking bisa dibuat hingga ' . $advance . ' hari ke depan.'],
++                 'a' => 'Jam operasional berbeda untuk tiap ruangan:' . $schedule . 'Jam mulai dipilih per ' . $slot . ' menit, dan booking bisa dibuat hingga ' . $advance . ' hari ke depan.'],
+                 ['q' => 'Berapa lama saya boleh memakai meja?',
+-                 'a' => 'Pilihan durasi: ' . e($durations) . '. Sesi yang sedang berjalan bisa diperpanjang, dengan total maksimal <b>' . e($maxTotal) . '</b> per sesi dan tidak melewati jam tutup.'],
++                 'a' => 'Pilihan durasi: ' . e($durations) . '. Sesi yang sedang berjalan bisa diperpanjang, dengan total maksimal <b>' . e($maxTotal) . '</b> per sesi dan tidak melewati jam tutup ruangan.'],
+                 ['q' => 'Berapa meja yang boleh saya booking sekaligus?',
+                  'a' => 'Maksimal <b>' . $maxActive . ' booking aktif</b> pada satu waktu (booking yang belum selesai), dan jamnya tidak boleh bertabrakan. Setelah booking selesai atau dibatalkan, Anda bisa booking lagi.'],
+                 ['q' => 'Bisakah saya membatalkan booking?',
+                  'a' => 'Bisa, selama booking belum dimulai (status “Sudah dibooking”). Buka ' . $a('bookings.index', 'Riwayat') . ', pilih booking, lalu tekan Batalkan. Sesi yang sudah berjalan tidak bisa dibatalkan; akhiri dengan Check-out.'],
+                 ['q' => 'Bagaimana cara memperpanjang waktu?',
+-                 'a' => 'Saat sesi berjalan, buka detail sesi (tombol Detail pada bar sesi atau lewat Riwayat), lalu pilih tambahan waktu: ' . e($extend) . '. Perpanjangan ditolak jika melewati jam tutup (' . $close . '), melebihi batas total ' . e($maxTotal) . ' per sesi, atau meja sudah dibooking pengunjung lain setelah sesi Anda.'],
++                 'a' => 'Saat sesi berjalan, buka detail sesi (tombol Detail pada bar sesi atau lewat Riwayat), lalu pilih tambahan waktu: ' . e($extend) . '. Perpanjangan ditolak jika melewati jam tutup ruangan, melebihi batas total ' . e($maxTotal) . ' per sesi, atau meja sudah dibooking pengunjung lain setelah sesi Anda.'],
+                 ['q' => 'Bagaimana jika ingin selesai lebih awal?',
+                  'a' => 'Buka detail sesi dan tekan <b>Check-out</b>. Meja langsung bisa dipakai pengunjung lain.'],
+             ]],
+@@ -397,38 +396,6 @@
+         return $browser . ' di ' . $os;
+     }
+ 
+-    /** [1,2,3,4,6,0] -> "Senin–Kamis dan Sabtu–Minggu" (0 = Minggu, 1 = Senin, ...). */
+-    private function describeDays(array $open): string
+-    {
+-        $order = [1, 2, 3, 4, 5, 6, 0];   // pekan dimulai Senin
+-        $names = [0 => 'Minggu', 1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu'];
+-
+-        $ranges = [];
+-        $start  = null;
+-        $prev   = null;
+-        foreach ($order as $i => $day) {
+-            if (in_array($day, $open, true)) {
+-                $start ??= $i;
+-                $prev = $i;
+-            } elseif ($start !== null) {
+-                $ranges[] = [$start, $prev];
+-                $start    = null;
+-            }
+-        }
+-        if ($start !== null) {
+-            $ranges[] = [$start, $prev];
+-        }
+-
+-        $parts = array_map(
+-            fn ($r) => $r[0] === $r[1]
+-                ? $names[$order[$r[0]]]
+-                : $names[$order[$r[0]]] . '–' . $names[$order[$r[1]]],
+-            $ranges
+-        );
+-
+-        return $parts ? $this->listText($parts, 'dan') : '-';
+-    }
+-
+     /** 90 -> "1 jam 30 menit". */
+     private function minutes(int $m): string
+     {
+
+--- a/app/Services/BookingService.php	2026-11-19 04:03:07.955739481 +0000
++++ b/app/Services/BookingService.php	2026-11-19 04:04:07.777741580 +0000
+@@ -117,7 +117,7 @@
+     {
+         $this->sync();
+         $end = $start->copy()->addMinutes($duration);
+-        $this->validateWindow($start, $end, $duration);
++        $this->validateWindow($start, $end, $duration, (string) $desk->zone);
+ 
+         return DB::transaction(function () use ($user, $desk, $start, $end, $purpose, $purposeDetail) {
+             // Kunci pengguna terlebih dahulu agar dua request dari pengguna yang sama
+@@ -164,7 +164,7 @@
+         }, 3);
+     }
+ 
+-   private function validateWindow(Carbon $start, Carbon $end, int $duration): void
++    private function validateWindow(Carbon $start, Carbon $end, int $duration, string $zone): void
+     {
+         if (!in_array($duration, config('library.durations'), true)) {
+             throw new BookingException('Durasi tidak valid.');
+@@ -176,10 +176,10 @@
+             throw new BookingException('Booking hanya bisa dibuat maksimal ' . config('library.max_advance_days') . ' hari ke depan.');
+         }
+         
+-        // Ambil jam operasional dinamis berdasarkan tanggal mulai
+-        $hours = $this->getOperatingHours($start);
++        // Jam operasional ruang ini pada tanggal mulai (null = tutup: Jumat, tanggal merah, atau ruang tutup di akhir pekan)
++        $hours = $this->getOperatingHours($start, $zone);
+         if (!$hours) {
+-            throw new BookingException('Perpustakaan tutup pada hari tersebut.');
++            throw new BookingException($this->closureReason($start, $zone) ?? 'Perpustakaan tutup pada hari tersebut.');
+         }
+ 
+         if ($start->minute % (int) config('library.slot_minutes') !== 0) {
+@@ -190,7 +190,7 @@
+         $close = $start->copy()->setTimeFromTimeString($hours['close']);
+         
+         if ($start->lt($open) || $end->gt($close)) {
+-            throw new BookingException('Jam operasional ' . $hours['open'] . '–' . $hours['close'] . '. Booking harus selesai sebelum perpustakaan tutup.');
++            throw new BookingException('Jam operasional ' . $zone . ' ' . $hours['open'] . '–' . $hours['close'] . '. Booking harus selesai sebelum ruangan tutup.');
+         }
+     }
+ 
+@@ -199,8 +199,8 @@
+     {
+         $this->sync();
+ 
+-        // Ambil jam operasional dinamis
+-        $hours = $this->getOperatingHours($date);
++        // Jam operasional ruang tempat meja ini berada
++        $hours = $this->getOperatingHours($date, (string) $desk->zone);
+         if (!$hours) {
+             return [];
+         }
+@@ -382,7 +382,8 @@
+         }
+ 
+         $newEnd = $booking->end_at->copy()->addMinutes($minutes);
+-        $hours = $this->getOperatingHours($booking->end_at);
++        $zone  = $booking->desk?->zone;
++        $hours = $this->getOperatingHours($booking->end_at, $zone !== null ? (string) $zone : null);
+         if (!$hours) {
+             return 'Perpustakaan tutup pada hari tersebut.';
+         }
+@@ -390,7 +391,7 @@
+         $close = $booking->end_at->copy()->setTimeFromTimeString($hours['close']);
+ 
+         if ($newEnd->gt($close)) {
+-            return 'Melewati jam tutup perpustakaan (' . $hours['close'] . ').';
++            return 'Melewati jam tutup ruangan (' . $hours['close'] . ').';
+         }
+         if ($booking->duration_minutes + $minutes > (int) config('library.max_total_duration')) {
+             return 'Melebihi batas total durasi per sesi.';
+@@ -459,7 +460,21 @@
+         $almost  = (int) config('library.almost_done') * 60;
+         $horizon = (int) config('library.booked_horizon');
+ 
+-        $items = $desks->map(function (Desk $d) use ($bookings, $now, $almost, $horizon, $withUser) {
++        // Jam buka hari ini per ruang (dihitung sekali per ruang, bukan per meja).
++        $todayInfo = [];
++        $infoFor = function (string $zone) use (&$todayInfo, $now) {
++            if (!isset($todayInfo[$zone])) {
++                $h = $this->getOperatingHours($now, $zone);
++                $todayInfo[$zone] = [
++                    'hours'  => $h ? str_replace(':', '.', $h['open']) . '–' . str_replace(':', '.', $h['close']) : null,
++                    'closed' => $h ? null : $this->closureReason($now, $zone),
++                ];
++            }
++
++            return $todayInfo[$zone];
++        };
++
++        $items = $desks->map(function (Desk $d) use ($bookings, $now, $almost, $horizon, $withUser, $infoFor) {
+             $list   = $bookings->get($d->id, collect());
+             $active = $list->first(fn ($b) => $b->status === Booking::ACTIVE);
+             $next   = $list->first(fn ($b) => $b->status === Booking::BOOKED);
+@@ -496,7 +511,7 @@
+                 'starts_at'   => $startsLabel,
+                 'pending'     => $pending,
+                 'next_at'     => $nextAt,
+-            ];
++            ] + $infoFor((string) $d->zone);   // + 'hours' (jam buka hari ini) dan 'closed' (alasan tutup, jika tutup)
+             if ($withUser) {
+                 $row['user'] = $user;
+             }
+@@ -507,29 +522,195 @@
+         return ['server_time' => $now->toIso8601String(), 'desks' => $items];
+     }
+ 
+-    /** Jam operasional untuk tanggal tertentu; null berarti perpustakaan tutup. */
+-    public function getOperatingHours(Carbon $date): ?array
++    /* ------------------------------------------------------------------
++     |  Jam operasional (per ruang, hari libur, Jumat tutup)
++     | ------------------------------------------------------------------ */
++
++    /**
++     * Jam operasional untuk tanggal tertentu: ['open' => '08:00', 'close' => '15:00'], atau null bila tutup.
++     *
++     * - Dengan $zone: jam buka ruang itu. Null bila Jumat, hari libur/cuti bersama, atau ruang tutup di jenis hari tsb.
++     * - Tanpa $zone: jangkauan terluas semua ruang (buka paling awal – tutup paling akhir) pada tanggal itu.
++     */
++    public function getOperatingHours(Carbon $date, ?string $zone = null): ?array
++    {
++        if ($this->isLibraryClosed($date)) {
++            return null;
++        }
++
++        $type = $this->dayType($date);
++
++        return $zone !== null ? $this->zoneHours($zone, $type) : $this->widestHours($type);
++    }
++
++    /**
++     * Kalimat alasan bila $zone (atau seluruh perpustakaan) tutup pada tanggal itu; null bila buka.
++     * Dipakai untuk pesan error booking dan keterangan di halaman.
++     */
++    public function closureReason(Carbon $date, ?string $zone = null): ?string
+     {
+-        $dayOfWeek = $date->dayOfWeek; // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
+-        $openDays = array_map('intval', (array) config('library.open_days', []));
++        if (($holiday = $this->holidayName($date)) !== null) {
++            return 'Perpustakaan tutup pada hari libur: ' . $holiday . '.';
++        }
++
++        if ($this->isClosedWeekday($date)) {
++            return 'Perpustakaan tutup setiap hari ' . $this->closedWeekdayNames() . '.';
++        }
++
++        $type = $this->dayType($date);
++
++        if ($zone !== null) {
++            if ($this->zoneHours($zone, $type) === null) {
++                return $zone . ($type === 'weekend' ? ' tutup pada hari Sabtu dan Minggu.' : ' tutup pada hari tersebut.');
++            }
+ 
+-        if (!in_array($dayOfWeek, $openDays, true)) {
+             return null;
+         }
+ 
+-        // Sabtu & Minggu: 08.00–20.00.
+-        if (in_array($dayOfWeek, [0, 6], true)) {
+-            return [
+-                'open'  => config('library.weekend_open_time', '08:00'),
+-                'close' => config('library.weekend_close_time', '20:00'),
+-            ];
++        return $this->widestHours($type) === null ? 'Perpustakaan tutup pada hari tersebut.' : null;
++    }
++
++    /** Nama hari libur/cuti bersama pada tanggal itu (dari config/holidays.php), atau null. */
++    public function holidayName(Carbon $date): ?string
++    {
++        $holidays = (array) config('holidays', []);
++
++        return $holidays[$date->format('Y-m-d')] ?? null;
++    }
++
++    /** Jam buka paling awal (jam bulat) di semua ruang — dipakai grafik laporan. */
++    public function earliestOpenHour(): int
++    {
++        $min = null;
++        foreach ($this->allZoneHours() as $h) {
++            $hour = (int) substr($h['open'], 0, 2);
++            $min  = $min === null ? $hour : min($min, $hour);
+         }
+ 
+-        // Hari kerja yang buka: mengikuti konfigurasi umum (default Senin–Kamis 08.00–15.00).
++        return $min ?? 8;
++    }
++
++    /** Jam tutup paling akhir (dibulatkan ke atas) di semua ruang — dipakai grafik laporan. */
++    public function latestCloseHour(): int
++    {
++        $max = null;
++        foreach ($this->allZoneHours() as $h) {
++            $hour = (int) substr($h['close'], 0, 2) + ((int) substr($h['close'], 3, 2) > 0 ? 1 : 0);
++            $max  = $max === null ? $hour : max($max, $hour);
++        }
++
++        return $max ?? 15;
++    }
++
++    /**
++     * Ringkasan jam operasional untuk ditampilkan ke pengunjung (dibuat dari config, jadi selalu sinkron).
++     * Contoh: ["Senin–Kamis: semua ruang 08.00–15.00", "Jumat: tutup", "Sabtu–Minggu: ...", "Tutup juga ..."]
++     */
++    public function scheduleLines(): array
++    {
++        $zones = (array) config('library.zones', []);
++
++        $describe = function (string $type) use ($zones): string {
++            $groups = [];
++            foreach ($zones as $zone) {
++                $h   = $this->zoneHours($zone, $type);
++                $key = $h ? str_replace(':', '.', $h['open']) . '–' . str_replace(':', '.', $h['close']) : 'tutup';
++                $groups[$key][] = $zone;
++            }
++
++            if (count($groups) === 1) {
++                $key = array_key_first($groups);
++
++                return $key === 'tutup' ? 'semua ruang tutup' : 'semua ruang ' . $key;
++            }
++
++            $parts = [];
++            foreach ($groups as $key => $list) {
++                if ($key !== 'tutup') {
++                    $parts[] = $key . ': ' . implode(', ', $list);
++                }
++            }
++            if (isset($groups['tutup'])) {
++                $parts[] = 'tutup: ' . implode(' dan ', $groups['tutup']);
++            }
++
++            return implode('; ', $parts);
++        };
++
+         return [
+-            'open'  => config('library.open_time'),
+-            'close' => config('library.close_time'),
++            'Senin–Kamis: ' . $describe('weekday'),
++            ucfirst($this->closedWeekdayNames()) . ': tutup',
++            'Sabtu–Minggu: ' . $describe('weekend'),
++            'Tutup juga pada hari libur nasional, cuti bersama, dan tanggal merah lainnya.',
+         ];
+     }
++
++    /* ---- helper jam operasional (private) ---- */
++
++    private function isLibraryClosed(Carbon $date): bool
++    {
++        return $this->holidayName($date) !== null || $this->isClosedWeekday($date);
++    }
++
++    private function isClosedWeekday(Carbon $date): bool
++    {
++        return in_array($date->dayOfWeek, array_map('intval', (array) config('library.closed_weekdays', [5])), true);
++    }
++
++    private function closedWeekdayNames(): string
++    {
++        $names = [0 => 'Minggu', 1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu'];
++        $days  = array_map(fn ($d) => $names[(int) $d] ?? '', (array) config('library.closed_weekdays', [5]));
++
++        return implode(' dan ', array_filter($days)) ?: 'Jumat';
++    }
++
++    /** 'weekend' untuk Sabtu & Minggu, 'weekday' untuk hari lainnya. */
++    private function dayType(Carbon $date): string
++    {
++        return in_array($date->dayOfWeek, [0, 6], true) ? 'weekend' : 'weekday';
++    }
++
++    /** Jam buka satu ruang untuk jenis hari tertentu, atau null bila ruang itu tutup. */
++    private function zoneHours(string $zone, string $type): ?array
++    {
++        // Kunci zona memuat titik ("R.A."), jadi array dibaca langsung, bukan lewat config('library.zone_hours.xxx').
++        $perZone = (array) config('library.zone_hours', []);
++        $cfg     = $perZone[$zone] ?? config('library.default_hours', []);
++        $h       = $cfg[$type] ?? null;
++
++        return is_array($h) && count($h) === 2 ? ['open' => (string) $h[0], 'close' => (string) $h[1]] : null;
++    }
++
++    /** Jangkauan terluas jam buka semua ruang pada jenis hari tertentu; null bila semua ruang tutup. */
++    private function widestHours(string $type): ?array
++    {
++        $open = $close = null;
++        foreach ((array) config('library.zones', []) as $zone) {
++            $h = $this->zoneHours($zone, $type);
++            if (!$h) {
++                continue;
++            }
++            $open  = $open === null || $h['open'] < $open ? $h['open'] : $open;
++            $close = $close === null || $h['close'] > $close ? $h['close'] : $close;
++        }
++
++        return $open === null ? null : ['open' => $open, 'close' => $close];
++    }
++
++    /** Semua pasangan jam buka yang mungkin (setiap ruang × weekday/weekend, yang tidak tutup). */
++    private function allZoneHours(): array
++    {
++        $out = [];
++        foreach ((array) config('library.zones', []) as $zone) {
++            foreach (['weekday', 'weekend'] as $type) {
++                if ($h = $this->zoneHours($zone, $type)) {
++                    $out[] = $h;
++                }
++            }
++        }
++
++        return $out;
++    }
+ }
+ 
+
+--- a/config/holidays.php	1970-01-01 00:00:00.000000000 +0000
++++ b/config/holidays.php	2026-11-19 04:03:30.820423877 +0000
+@@ -0,0 +1,73 @@
++<?php
++
++/*
++ | Hari perpustakaan TUTUP selain hari Jumat: libur nasional, cuti bersama, dan tanggal merah lain.
++ | Format: 'YYYY-MM-DD' => 'Keterangan'. Pada tanggal-tanggal ini SEMUA ruang tutup (termasuk Sabtu–Minggu).
++ |
++ | Sumber: SKB 3 Menteri (Menag, Menaker, MenPANRB)
++ |   - Libur Nasional & Cuti Bersama 2026: No. 1497/2025, 2/2025, 5/2025 (ditetapkan 19 September 2025)
++ |   - Libur Nasional & Cuti Bersama 2027: No. 1205/2026, 3/2026, 2/2026 (ditetapkan 15 September 2026)
++ |
++ | PERLU DIPERBARUI SETIAP TAHUN: tambahkan tanggal tahun berikutnya setelah SKB-nya terbit (biasanya September).
++ |
++ | Catatan: tanggal Idulfitri dan Iduladha 2027 ditetapkan lagi lewat Keputusan Menteri Agama (sidang isbat)
++ | dan bisa bergeser. Jika berubah, sesuaikan baris bertanda [cek Menag] di bawah.
++ | Tanggal merah dadakan (mis. libur pilkada/pemilu) cukup ditambahkan sebagai baris baru.
++ */
++return [
++
++    /* ---------------------------- 2026 ---------------------------- */
++    '2026-01-01' => 'Tahun Baru 2026 Masehi',
++    '2026-01-16' => 'Isra Mikraj Nabi Muhammad saw.',
++    '2026-02-16' => 'Cuti Bersama Tahun Baru Imlek 2577 Kongzili',
++    '2026-02-17' => 'Tahun Baru Imlek 2577 Kongzili',
++    '2026-03-18' => 'Cuti Bersama Hari Suci Nyepi',
++    '2026-03-19' => 'Hari Suci Nyepi (Tahun Baru Saka 1948)',
++    '2026-03-20' => 'Cuti Bersama Idulfitri 1447 H',
++    '2026-03-21' => 'Idulfitri 1447 H',
++    '2026-03-22' => 'Idulfitri 1447 H',
++    '2026-03-23' => 'Cuti Bersama Idulfitri 1447 H',
++    '2026-03-24' => 'Cuti Bersama Idulfitri 1447 H',
++    '2026-04-03' => 'Wafat Yesus Kristus',
++    '2026-04-05' => 'Kebangkitan Yesus Kristus (Paskah)',
++    '2026-05-01' => 'Hari Buruh Internasional',
++    '2026-05-14' => 'Kenaikan Yesus Kristus',
++    '2026-05-15' => 'Cuti Bersama Kenaikan Yesus Kristus',
++    '2026-05-27' => 'Iduladha 1447 H',
++    '2026-05-28' => 'Cuti Bersama Iduladha 1447 H',
++    '2026-05-31' => 'Hari Raya Waisak 2570 BE',
++    '2026-06-01' => 'Hari Lahir Pancasila',
++    '2026-06-16' => '1 Muharam Tahun Baru Islam 1448 H',
++    '2026-08-17' => 'Proklamasi Kemerdekaan',
++    '2026-08-25' => 'Maulid Nabi Muhammad saw.',
++    '2026-12-24' => 'Cuti Bersama Kelahiran Yesus Kristus (Natal)',
++    '2026-12-25' => 'Kelahiran Yesus Kristus (Natal)',
++
++    /* ---------------------------- 2027 ---------------------------- */
++    '2027-01-01' => 'Tahun Baru 2027 Masehi',
++    '2027-01-05' => 'Isra Mikraj Nabi Muhammad saw.',
++    '2027-02-05' => 'Cuti Bersama Tahun Baru Imlek 2578 Kongzili',
++    '2027-02-06' => 'Tahun Baru Imlek 2578 Kongzili',
++    '2027-03-08' => 'Hari Suci Nyepi (Tahun Baru Saka 1949)',
++    '2027-03-09' => 'Cuti Bersama Idulfitri 1448 H',                // [cek Menag]
++    '2027-03-10' => 'Idulfitri 1448 H',                             // [cek Menag]
++    '2027-03-11' => 'Idulfitri 1448 H',                             // [cek Menag]
++    '2027-03-12' => 'Cuti Bersama Idulfitri 1448 H',                // [cek Menag]
++    '2027-03-15' => 'Cuti Bersama Idulfitri 1448 H',                // [cek Menag]
++    '2027-03-25' => 'Cuti Bersama Wafat Yesus Kristus',
++    '2027-03-26' => 'Wafat Yesus Kristus',
++    '2027-03-28' => 'Kebangkitan Yesus Kristus (Paskah)',
++    '2027-05-01' => 'Hari Buruh Internasional',
++    '2027-05-06' => 'Kenaikan Yesus Kristus',
++    '2027-05-17' => 'Iduladha 1448 H',                              // [cek Menag]
++    '2027-05-18' => 'Cuti Bersama Iduladha 1448 H',                 // [cek Menag]
++    '2027-05-19' => 'Cuti Bersama Waisak 2571 BE',
++    '2027-05-20' => 'Hari Raya Waisak 2571 BE',
++    '2027-06-01' => 'Hari Lahir Pancasila',
++    '2027-06-06' => '1 Muharam Tahun Baru Islam 1449 H',
++    '2027-08-15' => 'Maulid Nabi Muhammad saw.',
++    '2027-08-17' => 'Proklamasi Kemerdekaan',
++    '2027-12-24' => 'Cuti Bersama Kelahiran Yesus Kristus (Natal)',
++    '2027-12-25' => 'Kelahiran Yesus Kristus (Natal)',
++    '2027-12-26' => 'Isra Mikraj Nabi Muhammad saw.',
++];
+
+--- a/config/library.php	2026-11-19 04:03:07.957267099 +0000
++++ b/config/library.php	2026-11-19 04:03:17.616438193 +0000
+@@ -4,21 +4,40 @@
+  | Pengaturan operasional Libra Seat.
+  | Semua nilai bisa diubah lewat .env atau langsung di file ini.
+  */
++// Nama ruang dipakai di beberapa tempat di bawah; ditulis sekali di sini agar tidak salah ketik.
++// PENTING: nama harus sama persis dengan kolom `zone` pada tabel meja.
++$lasminingrat = 'Ruang Baca R.A. Lasminingrat';
++$saleh        = 'Ruang Baca Saleh Danasmita';
++$referensi    = 'Ruang Referensi';
++$multimedia   = 'Ruang Multimedia';
++
++// Jam buka standar (format 24 jam). Bisa diubah lewat .env.
++$open      = env('LIB_OPEN_TIME', '08:00');
++$close     = env('LIB_CLOSE_TIME', '15:00');
++$lateClose = env('LIB_WEEKEND_CLOSE_TIME', '20:00');   // hanya untuk ruang yang buka lebih malam di akhir pekan
++
+ return [
+     // Daftar zona / ruang baca. Urutan di sini = urutan tampil di denah.
+-    'zones' => [
+-        'Ruang Baca R.A. Lasminingrat',
+-        'Ruang Baca Saleh Danasmita',
+-        'Ruang Referensi',
+-        'Ruang Multimedia',
++    'zones' => [$lasminingrat, $saleh, $referensi, $multimedia],
++
++    // Hari perpustakaan tutup penuh (0 = Minggu, 1 = Senin, ... 6 = Sabtu). Jumat tutup.
++    // Hari libur nasional, cuti bersama, dan tanggal merah lain ada di config/holidays.php.
++    'closed_weekdays' => [5],
++
++    // Jam buka PER RUANG.
++    //   'weekday' = Senin–Kamis, 'weekend' = Sabtu–Minggu. Formatnya [jam buka, jam tutup];
++    //   null berarti ruang itu tutup pada jenis hari tersebut.
++    // Penting: kunci array ini memakai nama ruang yang mengandung titik, jadi jangan dibaca lewat
++    // config('library.zone_hours.NAMA RUANG') (titik dianggap pemisah). Pakai BookingService::getOperatingHours().
++    'zone_hours' => [
++        $lasminingrat => ['weekday' => [$open, $close], 'weekend' => [$open, $close]],       // Sabtu–Minggu tetap tutup 15.00
++        $saleh        => ['weekday' => [$open, $close], 'weekend' => [$open, $lateClose]],   // satu-satunya yang buka sampai 20.00
++        $referensi    => ['weekday' => [$open, $close], 'weekend' => null],                  // tutup Sabtu–Minggu
++        $multimedia   => ['weekday' => [$open, $close], 'weekend' => null],                  // tutup Sabtu–Minggu
+     ],
+ 
+-    // Jam operasional (format 24 jam) & hari buka (0 = Minggu, 1 = Senin, ... 6 = Sabtu)
+-    'open_time'  => env('LIB_OPEN_TIME', '08:00'),
+-    'close_time' => env('LIB_CLOSE_TIME', '15:00'),
+-    'open_days'  => [0, 1, 2, 3, 4, 6],
+-    'weekend_open_time'  => env('LIB_WEEKEND_OPEN_TIME', '08:00'),
+-    'weekend_close_time' => env('LIB_WEEKEND_CLOSE_TIME', '20:00'),
++    // Dipakai untuk ruang yang tidak tercantum di 'zone_hours' (mis. ruang baru yang belum didaftarkan).
++    'default_hours' => ['weekday' => [$open, $close], 'weekend' => null],
+ 
+     // Jam mulai booking hanya boleh kelipatan menit ini
+     'slot_minutes' => 30,
+
+--- a/public/js/denah.js	2026-11-19 04:03:07.960878022 +0000
++++ b/public/js/denah.js	2026-11-20 07:36:53.460543996 +0000
+@@ -238,6 +238,7 @@
+         '<dl class="detail">' +
+           '<dt>Kapasitas</dt><dd>' + d.capacity + ' orang</dd>' +
+           '<dt>Status</dt><dd>' + statusNote(d) + '</dd>' +
++          '<dt>Jam buka hari ini</dt><dd>' + (d.closed ? esc(d.closed) : d.hours ? esc(d.hours) : '-') + '</dd>' +
+         '</dl>' +
+         '<a class="btn block" style="margin-top:1rem" href="' + bookUrl + '?desk=' + d.id + '">' +
+           '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>' +
+
+--- a/resources/views/member/bookings/create.blade.php	2026-11-19 04:03:07.961328412 +0000
++++ b/resources/views/member/bookings/create.blade.php	2026-11-20 07:36:53.460078688 +0000
+@@ -4,7 +4,18 @@
+ @include('partials.penalty-banner')
+ @php($penaltyBlocked = auth()->user() && !auth()->user()->isAdmin() && \App\Services\NoShowPolicy::isBlocked(auth()->user()))
+ <div class="page-head anim-in">
+-    <div><h1>Booking meja</h1><span class="muted">Jam operasional mengikuti tanggal yang dipilih: Senin–Kamis 08.00–15.00, Jumat tutup, Sabtu–Minggu 08.00–20.00. Jam yang bentrok otomatis dinonaktifkan.</span></div>
++    <div>
++        <h1>Booking meja</h1>
++        <span class="muted">Jam operasional berbeda untuk tiap ruangan dan tanggal. Jam yang bentrok atau di luar jam buka otomatis dinonaktifkan.</span>
++        <details style="margin-top:.45rem">
++            <summary class="muted" style="cursor:pointer">Lihat jam operasional</summary>
++            <ul class="muted" style="margin:.4rem 0 0;padding-left:1.1rem">
++                @foreach($scheduleLines as $line)
++                    <li>{{ $line }}</li>
++                @endforeach
++            </ul>
++        </details>
++    </div>
+ </div>
+ 
+ <form method="POST" action="{{ route('bookings.store') }}" class="card anim-in" id="bk-form">
+@@ -151,7 +162,14 @@
+             if (!r.ok) throw new Error();
+             const j = await r.json();
+             if (my !== seq) return;
+-            if (j.closed) { box.innerHTML = '<span class="muted">Perpustakaan tutup pada tanggal ini.</span>'; return; }
++            if (j.closed) {
++                const sp = document.createElement('span');
++                sp.className = 'muted';
++                sp.textContent = j.reason || 'Perpustakaan tutup pada tanggal ini.';
++                box.innerHTML = '';
++                box.appendChild(sp);
++                return;
++            }
+             if (!j.slots.some(s => s.available)) note.textContent = 'Tidak ada jam kosong dengan durasi ini. Coba durasi lebih singkat, tanggal, atau meja lain.';
+             box.innerHTML = j.slots.map(s =>
+                 '<label class="slot"><input type="radio" name="start_time" value="' + s.time + '"' +
+
+--- a/tests/Feature/BookingServiceTest.php	2026-11-19 04:03:07.963204054 +0000
++++ b/tests/Feature/BookingServiceTest.php	2026-11-20 07:37:20.200402184 +0000
+@@ -42,7 +42,7 @@
+     public function test_booking_is_rejected_on_friday_when_library_is_closed(): void
+     {
+         $this->expectException(BookingException::class);
+-        $this->expectExceptionMessage('Perpustakaan tutup pada hari tersebut.');
++        $this->expectExceptionMessage('Perpustakaan tutup setiap hari Jumat.');
+ 
+         app(BookingService::class)->create(
+             $this->makeUser(),
+@@ -57,7 +57,7 @@
+     {
+         $booking = app(BookingService::class)->create(
+             $this->makeUser(),
+-            $this->makeDesk(),
++            $this->makeDesk('Ruang Baca Saleh Danasmita'),   // satu-satunya ruang yang buka sampai 20:00 di akhir pekan
+             Carbon::parse('2026-10-31 18:00:00'), // Sabtu, tutup 20:00
+             120,
+             'membaca'
+@@ -190,7 +190,7 @@
+         ]);
+     }
+ 
+-    private function makeDesk(): Desk
++    private function makeDesk(string $zone = 'Ruang Referensi'): Desk
+     {
+         static $counter = 0;
+         $counter++;
+@@ -198,7 +198,7 @@
+         return Desk::create([
+             'code' => sprintf('TEST-%02d', $counter),
+             'name' => 'Meja Test ' . $counter,
+-            'zone' => 'Ruang Referensi',
++            'zone' => $zone,
+             'capacity' => 1,
+             'is_active' => true,
+         ]);
+
+--- a/tests/Feature/OperatingHoursTest.php	1970-01-01 00:00:00.000000000 +0000
++++ b/tests/Feature/OperatingHoursTest.php	2026-11-20 07:37:20.204540550 +0000
+@@ -0,0 +1,238 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Exceptions\BookingException;
++use App\Models\Desk;
++use App\Models\User;
++use App\Services\BookingService;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Carbon;
++use Tests\TestCase;
++
++/**
++ * Jam operasional per ruang:
++ *  - Senin–Kamis: semua ruang 08:00–15:00
++ *  - Jumat: tutup
++ *  - Sabtu–Minggu: Saleh Danasmita 08:00–20:00, Lasminingrat 08:00–15:00, Referensi & Multimedia tutup
++ *  - Hari libur nasional / cuti bersama (config/holidays.php): semua ruang tutup
++ */
++class OperatingHoursTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private const LASMI      = 'Ruang Baca R.A. Lasminingrat';
++    private const SALEH      = 'Ruang Baca Saleh Danasmita';
++    private const REFERENSI  = 'Ruang Referensi';
++    private const MULTIMEDIA = 'Ruang Multimedia';
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        Carbon::setTestNow(Carbon::parse('2026-11-18 07:00:00'));   // Rabu
++    }
++
++    protected function tearDown(): void
++    {
++        Carbon::setTestNow();
++        parent::tearDown();
++    }
++
++    /* ---------------- jam per ruang ---------------- */
++
++    public function test_monday_to_thursday_all_zones_open_0800_to_1500(): void
++    {
++        $svc = app(BookingService::class);
++
++        foreach ([self::LASMI, self::SALEH, self::REFERENSI, self::MULTIMEDIA] as $zone) {
++            foreach (['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'] as $date) {   // Senin–Kamis
++                $this->assertSame(
++                    ['open' => '08:00', 'close' => '15:00'],
++                    $svc->getOperatingHours(Carbon::parse($date), $zone),
++                    "$zone pada $date"
++                );
++            }
++        }
++    }
++
++    public function test_friday_is_closed_for_every_zone(): void
++    {
++        $svc = app(BookingService::class);
++
++        foreach ([self::LASMI, self::SALEH, self::REFERENSI, self::MULTIMEDIA] as $zone) {
++            $this->assertNull($svc->getOperatingHours(Carbon::parse('2026-11-20'), $zone));   // Jumat
++        }
++        $this->assertSame('Perpustakaan tutup setiap hari Jumat.', $svc->closureReason(Carbon::parse('2026-11-20'), self::SALEH));
++    }
++
++    public function test_weekend_hours_differ_per_zone(): void
++    {
++        $svc = app(BookingService::class);
++        $sat = Carbon::parse('2026-11-21');   // Sabtu
++        $sun = Carbon::parse('2026-11-22');   // Minggu
++
++        foreach ([$sat, $sun] as $day) {
++            $this->assertSame(['open' => '08:00', 'close' => '20:00'], $svc->getOperatingHours($day, self::SALEH));
++            $this->assertSame(['open' => '08:00', 'close' => '15:00'], $svc->getOperatingHours($day, self::LASMI));
++            $this->assertNull($svc->getOperatingHours($day, self::REFERENSI));
++            $this->assertNull($svc->getOperatingHours($day, self::MULTIMEDIA));
++        }
++
++        $this->assertSame('Ruang Referensi tutup pada hari Sabtu dan Minggu.', $svc->closureReason($sat, self::REFERENSI));
++        $this->assertNull($svc->closureReason($sat, self::SALEH));
++    }
++
++    public function test_library_wide_hours_use_the_widest_range(): void
++    {
++        $svc = app(BookingService::class);
++
++        $this->assertSame(['open' => '08:00', 'close' => '20:00'], $svc->getOperatingHours(Carbon::parse('2026-11-21')));   // Sabtu
++        $this->assertSame(['open' => '08:00', 'close' => '15:00'], $svc->getOperatingHours(Carbon::parse('2026-11-18')));   // Rabu
++        $this->assertNull($svc->getOperatingHours(Carbon::parse('2026-11-20')));                                              // Jumat
++        $this->assertSame(8, $svc->earliestOpenHour());
++        $this->assertSame(20, $svc->latestCloseHour());
++    }
++
++    /* ---------------- hari libur / cuti bersama ---------------- */
++
++    public function test_national_holiday_and_collective_leave_close_all_zones_even_on_weekend(): void
++    {
++        $svc = app(BookingService::class);
++
++        // 24 Des 2026 (Kamis) = cuti bersama Natal; 25 Des 2027 (Sabtu) = Natal, Saleh biasanya buka di Sabtu.
++        foreach (['2026-12-24', '2026-12-25', '2027-12-25', '2027-01-05'] as $date) {
++            foreach ([self::LASMI, self::SALEH, self::REFERENSI, self::MULTIMEDIA] as $zone) {
++                $this->assertNull($svc->getOperatingHours(Carbon::parse($date), $zone), "$zone pada $date");
++            }
++        }
++        $this->assertStringContainsString('Natal', $svc->closureReason(Carbon::parse('2027-12-25'), self::SALEH));
++        $this->assertNull($svc->getOperatingHours(Carbon::parse('2027-12-25')));
++    }
++
++    public function test_every_holiday_entry_is_a_valid_date_with_a_label(): void
++    {
++        foreach (config('holidays') as $date => $label) {
++            $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $date);
++            $this->assertSame($date, Carbon::createFromFormat('Y-m-d', $date)->format('Y-m-d'), "Tanggal tidak valid: $date");
++            $this->assertNotSame('', trim($label));
++        }
++    }
++
++    /* ---------------- booking ---------------- */
++
++    public function test_cannot_book_on_collective_leave_day(): void
++    {
++        Carbon::setTestNow(Carbon::parse('2026-12-21 07:00:00'));   // Senin; 24 Des masih dalam 7 hari ke depan
++
++        try {
++            app(BookingService::class)->create($this->makeUser(), $this->makeDesk(self::SALEH), Carbon::parse('2026-12-24 09:00:00'), 60, 'membaca');
++            $this->fail('Booking di hari cuti bersama seharusnya ditolak.');
++        } catch (BookingException $e) {
++            $this->assertStringContainsString('Cuti Bersama Kelahiran Yesus Kristus', $e->getMessage());
++        }
++
++        // Rabu 23 Des masih hari kerja biasa.
++        $b = app(BookingService::class)->create($this->makeUser('b@example.test'), $this->makeDesk(self::SALEH), Carbon::parse('2026-12-23 09:00:00'), 60, 'membaca');
++        $this->assertSame('2026-12-23 10:00:00', $b->end_at->format('Y-m-d H:i:s'));
++    }
++
++    public function test_reference_and_multimedia_rooms_cannot_be_booked_on_weekend(): void
++    {
++        Carbon::setTestNow(Carbon::parse('2026-11-19 07:00:00'));   // Kamis
++
++        foreach ([self::REFERENSI, self::MULTIMEDIA] as $i => $zone) {
++            try {
++                app(BookingService::class)->create($this->makeUser("w$i@example.test"), $this->makeDesk($zone), Carbon::parse('2026-11-21 09:00:00'), 60, 'membaca');
++                $this->fail("$zone seharusnya tutup di hari Sabtu.");
++            } catch (BookingException $e) {
++                $this->assertSame("$zone tutup pada hari Sabtu dan Minggu.", $e->getMessage());
++            }
++        }
++    }
++
++    public function test_lasminingrat_weekend_booking_must_end_by_1500_while_saleh_may_run_to_2000(): void
++    {
++        Carbon::setTestNow(Carbon::parse('2026-11-19 07:00:00'));   // Kamis
++        $svc = app(BookingService::class);
++
++        // Lasminingrat Sabtu: selesai tepat 15:00 boleh, lewat 15:00 ditolak.
++        $ok = $svc->create($this->makeUser('l1@example.test'), $this->makeDesk(self::LASMI), Carbon::parse('2026-11-21 14:00:00'), 60, 'membaca');
++        $this->assertSame('2026-11-21 15:00:00', $ok->end_at->format('Y-m-d H:i:s'));
++
++        $this->expectException(BookingException::class);
++        $this->expectExceptionMessage('sebelum ruangan tutup');
++        $svc->create($this->makeUser('l2@example.test'), $this->makeDesk(self::LASMI), Carbon::parse('2026-11-21 14:30:00'), 60, 'membaca');
++    }
++
++    public function test_saleh_weekend_booking_can_end_at_2000(): void
++    {
++        Carbon::setTestNow(Carbon::parse('2026-11-19 07:00:00'));   // Kamis
++
++        $b = app(BookingService::class)->create($this->makeUser(), $this->makeDesk(self::SALEH), Carbon::parse('2026-11-22 18:00:00'), 120, 'membaca');   // Minggu
++        $this->assertSame('2026-11-22 20:00:00', $b->end_at->format('Y-m-d H:i:s'));
++    }
++
++    /* ---------------- API slot ---------------- */
++
++    public function test_slots_api_reports_zone_hours_and_closure_reason(): void
++    {
++        $user    = $this->makeUser();
++        $saleh   = $this->makeDesk(self::SALEH);
++        $referen = $this->makeDesk(self::REFERENSI);
++
++        // Sabtu: Saleh buka sampai 20:00, slot terakhir untuk durasi 60 menit mulai 19:00
++        $res = $this->actingAs($user)->getJson("/api/desks/{$saleh->id}/slots?date=2026-11-21&duration=60")->assertOk();
++        $res->assertJsonPath('closed', false)->assertJsonPath('close', '20:00');
++        $times = collect($res->json('slots'))->pluck('time');
++        $this->assertTrue($times->contains('19:00'));
++
++        // Sabtu: Referensi tutup, dengan alasan
++        $this->actingAs($user)->getJson("/api/desks/{$referen->id}/slots?date=2026-11-21&duration=60")
++            ->assertOk()
++            ->assertJsonPath('closed', true)
++            ->assertJsonPath('reason', 'Ruang Referensi tutup pada hari Sabtu dan Minggu.')
++            ->assertJsonPath('slots', []);
++
++        // Jumat tutup untuk semua ruang
++        $this->actingAs($user)->getJson("/api/desks/{$saleh->id}/slots?date=2026-11-20&duration=60")
++            ->assertOk()->assertJsonPath('closed', true);
++    }
++
++    public function test_schedule_lines_describe_the_rules(): void
++    {
++        $lines = app(BookingService::class)->scheduleLines();
++
++        $this->assertSame('Senin–Kamis: semua ruang 08.00–15.00', $lines[0]);
++        $this->assertSame('Jumat: tutup', $lines[1]);
++        $this->assertStringContainsString('08.00–20.00: Ruang Baca Saleh Danasmita', $lines[2]);
++        $this->assertStringContainsString('08.00–15.00: Ruang Baca R.A. Lasminingrat', $lines[2]);
++        $this->assertStringContainsString('tutup: Ruang Referensi dan Ruang Multimedia', $lines[2]);
++    }
++
++    /* ---------------- helper ---------------- */
++
++    private function makeUser(string $email = 'oh-test@example.test'): User
++    {
++        return User::create([
++            'name' => 'Member Test',
++            'email' => $email,
++            'password' => 'test-password',
++            'role' => 'member',
++            'is_active' => true,
++        ]);
++    }
++
++    private function makeDesk(string $zone): Desk
++    {
++        static $n = 0;
++        $n++;
++
++        return Desk::create([
++            'code' => sprintf('OH-%02d', $n),
++            'name' => 'Meja OH ' . $n,
++            'zone' => $zone,
++            'capacity' => 1,
++            'is_active' => true,
++        ]);
++    }
++}

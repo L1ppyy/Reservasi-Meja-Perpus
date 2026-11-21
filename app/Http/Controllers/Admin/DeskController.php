@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Desk;
+use App\Models\User;
 use App\Services\BookingService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class DeskController extends Controller
@@ -48,24 +50,84 @@ class DeskController extends Controller
     {
         $service->sync();
 
-        if ($desk->is_active) {
-            if (Booking::where('desk_id', $desk->id)->where('status', Booking::ACTIVE)->exists()) {
-                return back()->withErrors(['desk' => "Meja {$desk->code} sedang digunakan. Tunggu sampai sesi selesai."]);
+        $result = DB::transaction(function () use ($desk, $service) {
+            // Samakan urutan lock dengan alur booking/check-in: user -> desk -> booking.
+            // Ambil user dari semua booking yang masih memegang meja, lalu kunci berurutan
+            // agar proses admin tidak deadlock dengan check-in/pembatalan yang berjalan bersamaan.
+            $userIds = Booking::holding()
+                ->where('desk_id', $desk->id)
+                ->distinct()
+                ->orderBy('user_id')
+                ->pluck('user_id');
+
+            foreach ($userIds as $userId) {
+                User::whereKey($userId)->lockForUpdate()->first();
             }
 
-            // Booking mendatang di meja ini dibatalkan otomatis
-            $future = Booking::where('desk_id', $desk->id)->where('status', Booking::BOOKED)->get();
-            foreach ($future as $b) {
-                $service->cancel($b, 'admin', 'Meja dinonaktifkan oleh admin');
+            $lockedDesk = Desk::whereKey($desk->id)->lockForUpdate()->first();
+            if (!$lockedDesk) {
+                abort(404);
             }
-            $desk->update(['is_active' => false]);
 
-            return back()->with('success', "Meja {$desk->code} dinonaktifkan." . ($future->count() ? " {$future->count()} booking mendatang dibatalkan." : ''));
+            if (!$lockedDesk->is_active) {
+                $lockedDesk->update(['is_active' => true]);
+
+                return [
+                    'active' => true,
+                    'code' => $lockedDesk->code,
+                    'cancelled' => 0,
+                ];
+            }
+
+            // Gunakan locking read (current read), bukan exists()/get() biasa.
+            // Pada MySQL REPEATABLE READ, query biasa dapat membaca snapshot yang
+            // dibuat sebelum check-in selesai. Locking read memastikan status ACTIVE
+            // terbaru terlihat setelah lock user dan meja berhasil diperoleh.
+            $activeBooking = Booking::where('desk_id', $lockedDesk->id)
+                ->where('status', Booking::ACTIVE)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($activeBooking) {
+                return [
+                    'active' => true,
+                    'code' => $lockedDesk->code,
+                    'in_use' => true,
+                    'cancelled' => 0,
+                ];
+            }
+
+            // Ambil booking mendatang dengan current read juga, agar tidak
+            // membatalkan booking yang baru saja berubah menjadi ACTIVE.
+            $future = Booking::where('desk_id', $lockedDesk->id)
+                ->where('status', Booking::BOOKED)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($future as $booking) {
+                $service->cancel($booking, 'admin', 'Meja dinonaktifkan oleh admin');
+            }
+
+            $lockedDesk->update(['is_active' => false]);
+
+            return [
+                'active' => false,
+                'code' => $lockedDesk->code,
+                'cancelled' => $future->count(),
+            ];
+        }, 3);
+
+        if ($result['in_use'] ?? false) {
+            return back()->withErrors(['desk' => "Meja {$result['code']} sedang digunakan. Tunggu sampai sesi selesai."]);
         }
 
-        $desk->update(['is_active' => true]);
+        if ($result['active']) {
+            return back()->with('success', "Meja {$result['code']} diaktifkan kembali.");
+        }
 
-        return back()->with('success', "Meja {$desk->code} diaktifkan kembali.");
+        return back()->with('success', "Meja {$result['code']} dinonaktifkan." . ($result['cancelled'] ? " {$result['cancelled']} booking mendatang dibatalkan." : ''));
     }
 
     /**

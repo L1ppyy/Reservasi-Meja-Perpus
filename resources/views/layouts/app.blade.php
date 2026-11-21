@@ -17,6 +17,7 @@
 @php
     $user    = auth()->user();
     $isAdmin = $user && $user->isAdmin();
+    $unreadNotificationCount = $user ? $user->unreadNotifications()->where('type', \App\Notifications\BookingInAppNotification::class)->count() : 0;
     $initials = $user ? collect(preg_split('/\s+/', trim($user->name)))->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('') : '';
 @endphp
 <body class="{{ $isAdmin ? 'is-admin' : 'is-member' }}"
@@ -46,6 +47,7 @@
             <a class="sitem {{ request()->routeIs('admin.reports.*') ? 'on' : '' }}" href="{{ route('admin.reports.index') }}"><x-icon name="chart"/>Laporan</a>
 
             <div class="side-group">Akun</div>
+            <a class="sitem {{ request()->routeIs('notifications.*') ? 'on' : '' }}" href="{{ route('notifications.index') }}"><x-icon name="bell"/>Notifikasi @if($unreadNotificationCount)<span class="nav-notif-count">{{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}</span>@endif</a>
             <a class="sitem {{ request()->routeIs('settings.*') ? 'on' : '' }}" href="{{ route('settings.profile') }}"><x-icon name="settings"/>Pengaturan</a>
         </nav>
 
@@ -88,6 +90,7 @@
         <div class="me">
             <span class="avatar">{{ $initials }}</span>
             <span class="me-name">{{ $user->name }}</span>
+            <a class="icon-btn notification-nav" href="{{ route('notifications.index') }}" title="Notifikasi" aria-label="Notifikasi"><x-icon name="bell"/>@if($unreadNotificationCount)<span class="nav-notif-count">{{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}</span>@endif</a>
             <a class="icon-btn me-gear" href="{{ route('settings.profile') }}" title="Pengaturan" aria-label="Pengaturan"><x-icon name="settings"/></a>
             <form method="POST" action="{{ route('logout') }}">@csrf
                 <button class="icon-btn" title="Keluar" aria-label="Keluar"><x-icon name="logout"/></button>
@@ -120,6 +123,31 @@
 
 <div id="toasts" aria-live="polite"></div>
 <script src="{{ asset('js/app.js') }}"></script>
+@if($user)
+<script>
+(() => {
+    const endpoint = @json(route('notifications.unread-count'));
+    const notificationsUrl = @json(route('notifications.index'));
+    const update = async () => {
+        try {
+            const response = await fetch(endpoint, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+            if (!response.ok) return;
+            const data = await response.json();
+            document.querySelectorAll('.notification-nav .nav-notif-count, .side-nav .sitem .nav-notif-count').forEach((node) => node.remove());
+            if (data.count > 0) {
+                document.querySelectorAll('.notification-nav, .side-nav .sitem[href="' + notificationsUrl + '"]').forEach((link) => {
+                    const badge = document.createElement('span');
+                    badge.className = 'nav-notif-count';
+                    badge.textContent = data.count > 99 ? '99+' : data.count;
+                    link.appendChild(badge);
+                });
+            }
+        } catch (_) { /* badge diperbarui lagi pada polling berikutnya */ }
+    };
+    window.setInterval(update, 30000);
+})();
+</script>
+@endif
 @stack('scripts')
 </body>
 </html>

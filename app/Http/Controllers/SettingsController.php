@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\BookingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -258,9 +259,7 @@ class SettingsController extends Controller
         $c = fn (string $key, $default = null) => config('library.' . $key, $default);
         $a = fn (string $route, string $text) => '<a href="' . e(route($route)) . '">' . e($text) . '</a>';
 
-        $open      = e($c('open_time', '08:00'));
-        $close     = e($c('close_time', '15:00'));
-        $days      = $this->describeDays((array) $c('open_days', [1, 2, 3, 4, 5, 6]));
+        $schedule  = '<ul>' . implode('', array_map(fn ($l) => '<li>' . e($l) . '</li>', app(BookingService::class)->scheduleLines())) . '</ul>';
         $slot      = (int) $c('slot_minutes', 30);
         $advance   = (int) $c('max_advance_days', 7);
         $maxActive = (int) $c('max_active_bookings', 2);
@@ -276,15 +275,15 @@ class SettingsController extends Controller
                 ['q' => 'Bagaimana cara booking meja?',
                  'a' => 'Buka menu ' . $a('bookings.create', 'Booking meja') . ', pilih meja, tanggal, dan durasi, lalu pilih jam mulai yang tersedia. Anda juga bisa memilih meja langsung dari ' . $a('denah', 'Denah meja') . '. Setelah booking berhasil, meja dicadangkan untuk Anda.'],
                 ['q' => 'Kapan saja booking bisa dibuat?',
-                 'a' => 'Booking tersedia pada hari <b>' . e($days) . '</b>, pukul <b>' . $open . '–' . $close . '</b>. Jam mulai dipilih per ' . $slot . ' menit, dan booking bisa dibuat hingga ' . $advance . ' hari ke depan.'],
+                 'a' => 'Jam operasional berbeda untuk tiap ruangan:' . $schedule . 'Jam mulai dipilih per ' . $slot . ' menit, dan booking bisa dibuat hingga ' . $advance . ' hari ke depan.'],
                 ['q' => 'Berapa lama saya boleh memakai meja?',
-                 'a' => 'Pilihan durasi: ' . e($durations) . '. Sesi yang sedang berjalan bisa diperpanjang, dengan total maksimal <b>' . e($maxTotal) . '</b> per sesi dan tidak melewati jam tutup.'],
+                 'a' => 'Pilihan durasi: ' . e($durations) . '. Sesi yang sedang berjalan bisa diperpanjang, dengan total maksimal <b>' . e($maxTotal) . '</b> per sesi dan tidak melewati jam tutup ruangan.'],
                 ['q' => 'Berapa meja yang boleh saya booking sekaligus?',
                  'a' => 'Maksimal <b>' . $maxActive . ' booking aktif</b> pada satu waktu (booking yang belum selesai), dan jamnya tidak boleh bertabrakan. Setelah booking selesai atau dibatalkan, Anda bisa booking lagi.'],
                 ['q' => 'Bisakah saya membatalkan booking?',
                  'a' => 'Bisa, selama booking belum dimulai (status “Sudah dibooking”). Buka ' . $a('bookings.index', 'Riwayat') . ', pilih booking, lalu tekan Batalkan. Sesi yang sudah berjalan tidak bisa dibatalkan; akhiri dengan Check-out.'],
                 ['q' => 'Bagaimana cara memperpanjang waktu?',
-                 'a' => 'Saat sesi berjalan, buka detail sesi (tombol Detail pada bar sesi atau lewat Riwayat), lalu pilih tambahan waktu: ' . e($extend) . '. Perpanjangan ditolak jika melewati jam tutup (' . $close . '), melebihi batas total ' . e($maxTotal) . ' per sesi, atau meja sudah dibooking pengunjung lain setelah sesi Anda.'],
+                 'a' => 'Saat sesi berjalan, buka detail sesi (tombol Detail pada bar sesi atau lewat Riwayat), lalu pilih tambahan waktu: ' . e($extend) . '. Perpanjangan ditolak jika melewati jam tutup ruangan, melebihi batas total ' . e($maxTotal) . ' per sesi, atau meja sudah dibooking pengunjung lain setelah sesi Anda.'],
                 ['q' => 'Bagaimana jika ingin selesai lebih awal?',
                  'a' => 'Buka detail sesi dan tekan <b>Check-out</b>. Meja langsung bisa dipakai pengunjung lain.'],
             ]],
@@ -395,38 +394,6 @@ class SettingsController extends Controller
         };
 
         return $browser . ' di ' . $os;
-    }
-
-    /** [1,2,3,4,6,0] -> "Senin–Kamis dan Sabtu–Minggu" (0 = Minggu, 1 = Senin, ...). */
-    private function describeDays(array $open): string
-    {
-        $order = [1, 2, 3, 4, 5, 6, 0];   // pekan dimulai Senin
-        $names = [0 => 'Minggu', 1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu'];
-
-        $ranges = [];
-        $start  = null;
-        $prev   = null;
-        foreach ($order as $i => $day) {
-            if (in_array($day, $open, true)) {
-                $start ??= $i;
-                $prev = $i;
-            } elseif ($start !== null) {
-                $ranges[] = [$start, $prev];
-                $start    = null;
-            }
-        }
-        if ($start !== null) {
-            $ranges[] = [$start, $prev];
-        }
-
-        $parts = array_map(
-            fn ($r) => $r[0] === $r[1]
-                ? $names[$order[$r[0]]]
-                : $names[$order[$r[0]]] . '–' . $names[$order[$r[1]]],
-            $ranges
-        );
-
-        return $parts ? $this->listText($parts, 'dan') : '-';
     }
 
     /** 90 -> "1 jam 30 menit". */

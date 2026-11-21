@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\NoShowPolicy;
 use Illuminate\Http\Request;
 
 class UserController extends Controller
@@ -19,6 +20,16 @@ class UserController extends Controller
             ->orderBy('name')->paginate(15)->withQueryString();
 
         return view('admin.users.index', compact('users'));
+    }
+
+    /** Buka blokir booking dan mulai hitungan "tidak hadir" dari nol. */
+    public function unblock(User $user)
+    {
+        abort_if($user->isAdmin(), 403);
+
+        NoShowPolicy::lift($user);
+
+        return back()->with('success', "Catatan tidak hadir {$user->name} direset dan blokir booking dibuka.");
     }
 
     public function toggle(User $user)

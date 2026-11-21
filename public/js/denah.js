@@ -238,6 +238,7 @@
         '<dl class="detail">' +
           '<dt>Kapasitas</dt><dd>' + d.capacity + ' orang</dd>' +
           '<dt>Status</dt><dd>' + statusNote(d) + '</dd>' +
+          '<dt>Jam buka hari ini</dt><dd>' + (d.closed ? esc(d.closed) : d.hours ? esc(d.hours) : '-') + '</dd>' +
         '</dl>' +
         '<a class="btn block" style="margin-top:1rem" href="' + bookUrl + '?desk=' + d.id + '">' +
           '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>' +

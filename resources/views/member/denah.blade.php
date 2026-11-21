@@ -11,6 +11,8 @@
     </div>
 </div>
 
+@include('partials.penalty-banner')
+
 <div class="legend anim-in">
     <span><span class="dot available"></span>Tersedia</span>
     <span><span class="dot in_use"></span>Sedang digunakan</span>

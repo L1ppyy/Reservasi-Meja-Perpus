@@ -1,0 +1,606 @@
+diff --git a/app/Http/Controllers/Admin/UserController.php b/app/Http/Controllers/Admin/UserController.php
+index 3b77cfa..dbaa53e 100644
+--- a/app/Http/Controllers/Admin/UserController.php
++++ b/app/Http/Controllers/Admin/UserController.php
+@@ -4,6 +4,7 @@
+ 
+ use App\Http\Controllers\Controller;
+ use App\Models\User;
++use App\Services\NoShowPolicy;
+ use Illuminate\Http\Request;
+ 
+ class UserController extends Controller
+@@ -21,6 +22,16 @@ public function index(Request $request)
+         return view('admin.users.index', compact('users'));
+     }
+ 
++    /** Buka blokir booking dan mulai hitungan "tidak hadir" dari nol. */
++    public function unblock(User $user)
++    {
++        abort_if($user->isAdmin(), 403);
++
++        NoShowPolicy::lift($user);
++
++        return back()->with('success', "Catatan tidak hadir {$user->name} direset dan blokir booking dibuka.");
++    }
++
+     public function toggle(User $user)
+     {
+         abort_if($user->isAdmin() || $user->id === auth()->id(), 403);
+diff --git a/app/Models/User.php b/app/Models/User.php
+index 5f08bf9..947285b 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -21,6 +21,8 @@ protected function casts(): array
+             'password'          => 'hashed',
+             'is_active'         => 'boolean',
+             'has_password'      => 'boolean',
++            'booking_blocked_until' => 'datetime',
++            'no_show_reset_at'  => 'datetime',
+         ];
+     }
+ 
+diff --git a/app/Services/BookingService.php b/app/Services/BookingService.php
+index 57276dd..de03a7f 100644
+--- a/app/Services/BookingService.php
++++ b/app/Services/BookingService.php
+@@ -42,6 +42,9 @@ public function sync(): void
+                 $booking = Booking::whereKey($bookingId)->lockForUpdate()->first();
+                 if ($booking && $booking->status === Booking::BOOKED && $booking->start_at->lt($noShowBefore)) {
+                     $booking->update(['status' => Booking::NO_SHOW]);
++
++                    // User sudah terkunci di transaksi ini, jadi hitungan & blokir aman dari balapan request.
++                    NoShowPolicy::evaluate($user);
+                 }
+             }, 3);
+         }
+@@ -124,6 +127,13 @@ public function create(
+                 throw new BookingException('Akun pengguna tidak ditemukan.');
+             }
+ 
++            if (NoShowPolicy::isBlocked($lockedUser)) {
++                throw new BookingException(
++                    'Booking Anda diblokir sementara sampai ' . $lockedUser->booking_blocked_until->format('d/m/Y H:i')
++                    . ' karena beberapa kali tidak hadir. Silakan hubungi petugas perpustakaan jika ada kendala.'
++                );
++            }
++
+             // Semua alur pembuatan/check-in menggunakan urutan lock: user lalu desk.
+             $locked = Desk::whereKey($desk->id)->lockForUpdate()->first();
+ 
+diff --git a/app/Services/NoShowPolicy.php b/app/Services/NoShowPolicy.php
+new file mode 100644
+index 0000000..0ba4f3c
+--- /dev/null
++++ b/app/Services/NoShowPolicy.php
+@@ -0,0 +1,107 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\Booking;
++use App\Models\User;
++use Illuminate\Support\Carbon;
++
++/**
++ * Aturan sanksi "tidak hadir" (no-show). Semua angka dibaca dari config('library.no_show').
++ *
++ * - Booking jadi "Tidak hadir" otomatis oleh BookingService::sync() bila tidak di-check-in sampai lewat toleransi.
++ * - Begitu jumlah tidak hadir (dalam jendela waktu) mencapai batas, booking baru diblokir beberapa hari.
++ * - Saat blokir berlaku, hitungan direset: pengunjung tidak dihukum dua kali untuk kesalahan yang sama.
++ * - Admin bisa memulihkan (buka blokir + reset hitungan) dari halaman Kelola Pengguna.
++ */
++class NoShowPolicy
++{
++    public static function enabled(): bool
++    {
++        return (bool) config('library.no_show.enabled') && self::threshold() > 0;
++    }
++
++    public static function threshold(): int
++    {
++        return max(0, (int) config('library.no_show.threshold'));
++    }
++
++    public static function windowDays(): int
++    {
++        return max(1, (int) config('library.no_show.window_days'));
++    }
++
++    public static function blockDays(): int
++    {
++        return max(1, (int) config('library.no_show.block_days'));
++    }
++
++    /** Hitungan tidak hadir hanya melihat booking yang mulai setelah titik ini. */
++    public static function countingSince(User $user): Carbon
++    {
++        $since = now()->subDays(self::windowDays());
++
++        return $user->no_show_reset_at && $user->no_show_reset_at->gt($since)
++            ? $user->no_show_reset_at->copy()
++            : $since;
++    }
++
++    public static function count(User $user): int
++    {
++        return Booking::where('user_id', $user->id)
++            ->where('status', Booking::NO_SHOW)
++            ->where('start_at', '>=', self::countingSince($user))
++            ->count();
++    }
++
++    public static function isBlocked(User $user): bool
++    {
++        return self::enabled()
++            && $user->booking_blocked_until !== null
++            && $user->booking_blocked_until->isFuture();
++    }
++
++    /**
++     * Dipanggil tepat setelah sebuah booking milik $user ditandai "Tidak hadir" (di dalam transaksi,
++     * user sudah dikunci). Memberlakukan blokir bila batas tercapai.
++     */
++    public static function evaluate(User $user): void
++    {
++        if (!self::enabled() || self::isBlocked($user)) {
++            return;
++        }
++
++        if (self::count($user) >= self::threshold()) {
++            $user->forceFill([
++                'booking_blocked_until' => now()->addDays(self::blockDays()),
++                'no_show_reset_at'      => now(),
++            ])->save();
++        }
++    }
++
++    /** Buka blokir dan mulai hitungan dari nol (aksi admin). */
++    public static function lift(User $user): void
++    {
++        $user->forceFill([
++            'booking_blocked_until' => null,
++            'no_show_reset_at'      => now(),
++        ])->save();
++    }
++
++    /** Ringkasan untuk ditampilkan di halaman pengunjung & admin. */
++    public static function status(User $user): array
++    {
++        $count = self::enabled() ? self::count($user) : 0;
++
++        return [
++            'enabled'    => self::enabled(),
++            'blocked'    => self::isBlocked($user),
++            'until'      => $user->booking_blocked_until,
++            'count'      => $count,
++            'threshold'  => self::threshold(),
++            'remaining'  => max(0, self::threshold() - $count),
++            'window'     => self::windowDays(),
++            'block_days' => self::blockDays(),
++        ];
++    }
++}
+diff --git a/config/library.php b/config/library.php
+index c0ef769..178e038 100644
+--- a/config/library.php
++++ b/config/library.php
+@@ -43,6 +43,17 @@
+     // Meja berstatus biru "Sudah dibooking" jika booking berikutnya dimulai dalam N menit
+     'booked_horizon' => 60,
+ 
++    // Sanksi "tidak hadir": booking yang tidak di-check-in sampai lewat batas toleransi dihitung tidak hadir.
++    // Jika sudah `threshold` kali dalam `window_days` hari terakhir, pengunjung tidak bisa membuat booking
++    // baru selama `block_days` hari. Setelah blokir berlaku, hitungan dimulai dari nol lagi.
++    // Membatalkan booking SEBELUM jam mulainya tidak dihitung tidak hadir.
++    'no_show' => [
++        'enabled'     => env('LIB_NOSHOW_ENABLED', true),
++        'threshold'   => (int) env('LIB_NOSHOW_THRESHOLD', 3),
++        'window_days' => (int) env('LIB_NOSHOW_WINDOW_DAYS', 30),
++        'block_days'  => (int) env('LIB_NOSHOW_BLOCK_DAYS', 7),
++    ],
++
+     // Perpanjangan waktu
+     'extend_options'      => [15, 30,],
+     'max_total_duration'  => 360, // total durasi satu sesi (menit) termasuk perpanjangan
+diff --git a/database/migrations/2026_11_10_000001_add_no_show_penalty_to_users_table.php b/database/migrations/2026_11_10_000001_add_no_show_penalty_to_users_table.php
+new file mode 100644
+index 0000000..652e3a7
+--- /dev/null
++++ b/database/migrations/2026_11_10_000001_add_no_show_penalty_to_users_table.php
+@@ -0,0 +1,26 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('users', function (Blueprint $table) {
++            // Booking diblokir sampai waktu ini (null = tidak diblokir). Kolom ini yang dicek saat booking baru dibuat.
++            $table->dateTime('booking_blocked_until')->nullable()->after('is_active');
++            // Hitungan "tidak hadir" dimulai dari titik ini: diisi saat blokir diberlakukan atau admin mereset,
++            // supaya kesalahan lama tidak dihukum dua kali.
++            $table->dateTime('no_show_reset_at')->nullable()->after('booking_blocked_until');
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('users', function (Blueprint $table) {
++            $table->dropColumn(['booking_blocked_until', 'no_show_reset_at']);
++        });
++    }
++};
+diff --git a/public/css/app.css b/public/css/app.css
+index ab1fe8f..6e822e9 100644
+--- a/public/css/app.css
++++ b/public/css/app.css
+@@ -104,6 +104,7 @@ .check input{width:auto}
+ .alert .ico{flex:none;margin-top:.1rem}
+ .alert.ok{background:var(--ok-soft);border-color:var(--ok-line);color:#0d6b33}
+ .alert.err{background:var(--busy-soft);border-color:var(--busy-line);color:#9c1f1f}
++.alert.warn{background:var(--warn-soft);border-color:var(--warn-line);color:#7a5300}
+ .alert ul{margin:0;padding-left:1.1rem}
+ 
+ #toasts{position:fixed;right:1rem;bottom:5.4rem;display:grid;gap:.55rem;z-index:80;max-width:min(360px,92vw)}
+diff --git a/resources/views/admin/users/index.blade.php b/resources/views/admin/users/index.blade.php
+index 4fc3ddd..4f46ad8 100644
+--- a/resources/views/admin/users/index.blade.php
++++ b/resources/views/admin/users/index.blade.php
+@@ -12,23 +12,39 @@
+ 
+ <div class="card table-wrap anim-in">
+ <table>
+-    <tr><th>Nama</th><th>Email</th><th>ID Anggota</th><th>Booking</th><th>Terdaftar</th><th>Status</th><th></th></tr>
++    <tr><th>Nama</th><th>Email</th><th>ID Anggota</th><th>Booking</th><th>Tidak hadir</th><th>Terdaftar</th><th>Status</th><th></th></tr>
+     @forelse($users as $u)
+     <tr>
+         <td><strong>{{ $u->name }}</strong></td>
+         <td>{{ $u->email }}</td>
+         <td>{{ $u->member_id ?: '—' }}</td>
+         <td>{{ $u->bookings_count }}</td>
++        @php($pen = \App\Services\NoShowPolicy::status($u))
++        <td>
++            @if($pen['blocked'])
++                <span class="badge badge-active">Diblokir s.d. {{ $pen['until']->format('d/m H:i') }}</span>
++            @elseif($pen['count'] > 0)
++                <span class="badge badge-no_show">{{ $pen['count'] }} / {{ $pen['threshold'] }} kali</span>
++            @else
++                <span class="muted">—</span>
++            @endif
++        </td>
+         <td>{{ $u->created_at->format('d/m/Y') }}</td>
+         <td><span class="badge {{ $u->is_active ? 'badge-on' : 'badge-off' }}">{{ $u->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
+         <td>
++            @if($pen['blocked'] || $pen['count'] > 0)
++            <form class="inline" method="POST" action="{{ route('admin.users.unblock', $u) }}"
++                  onsubmit="return confirm('{{ $pen['blocked'] ? 'Buka blokir booking' : 'Reset catatan tidak hadir' }} untuk {{ addslashes($u->name) }}?')">
++                @csrf<button class="btn sm ghost">{{ $pen['blocked'] ? 'Buka blokir' : 'Reset hitungan' }}</button>
++            </form>
++            @endif
+             <form class="inline" method="POST" action="{{ route('admin.users.toggle', $u) }}">
+                 @csrf<button class="btn sm {{ $u->is_active ? 'danger' : '' }}">{{ $u->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
+             </form>
+         </td>
+     </tr>
+     @empty
+-    <tr><td colspan="7"><div class="empty"><x-icon name="users" :size="28"/><p>Belum ada pengguna.</p></div></td></tr>
++    <tr><td colspan="8"><div class="empty"><x-icon name="users" :size="28"/><p>Belum ada pengguna.</p></div></td></tr>
+     @endforelse
+ </table>
+ <div class="pagination-wrap">{{ $users->links() }}</div>
+diff --git a/resources/views/member/bookings/create.blade.php b/resources/views/member/bookings/create.blade.php
+index 2acec8d..073ae85 100644
+--- a/resources/views/member/bookings/create.blade.php
++++ b/resources/views/member/bookings/create.blade.php
+@@ -1,6 +1,8 @@
+ @extends('layouts.app')
+ @section('title', 'Booking Meja')
+ @section('content')
++@include('partials.penalty-banner')
++@php($penaltyBlocked = auth()->user() && !auth()->user()->isAdmin() && \App\Services\NoShowPolicy::isBlocked(auth()->user()))
+ <div class="page-head anim-in">
+     <div><h1>Booking meja</h1><span class="muted">Jam operasional mengikuti tanggal yang dipilih: Senin–Kamis 08.00–15.00, Jumat tutup, Sabtu–Minggu 08.00–20.00. Jam yang bentrok otomatis dinonaktifkan.</span></div>
+ </div>
+@@ -60,7 +62,7 @@
+     <div id="slots" class="slots" aria-live="polite"><div class="slot-skel"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+     <p class="muted" id="slot-note" style="margin:.6rem 0 0"></p>
+ 
+-    <p style="margin-top:1.3rem"><button class="btn" id="submit-btn"><x-icon name="calendar" :size="16"/>Booking sekarang</button></p>
++    <p style="margin-top:1.3rem"><button class="btn" id="submit-btn" @disabled($penaltyBlocked)><x-icon name="calendar" :size="16"/>Booking sekarang</button></p>
+ </form>
+ @endsection
+ 
+diff --git a/resources/views/member/denah.blade.php b/resources/views/member/denah.blade.php
+index cfa364d..9aa65fb 100644
+--- a/resources/views/member/denah.blade.php
++++ b/resources/views/member/denah.blade.php
+@@ -11,6 +11,8 @@
+     </div>
+ </div>
+ 
++@include('partials.penalty-banner')
++
+ <div class="legend anim-in">
+     <span><span class="dot available"></span>Tersedia</span>
+     <span><span class="dot in_use"></span>Sedang digunakan</span>
+diff --git a/resources/views/partials/penalty-banner.blade.php b/resources/views/partials/penalty-banner.blade.php
+new file mode 100644
+index 0000000..5e6567e
+--- /dev/null
++++ b/resources/views/partials/penalty-banner.blade.php
+@@ -0,0 +1,25 @@
++@php($u = auth()->user())
++@if($u && !$u->isAdmin())
++    @php($pen = \App\Services\NoShowPolicy::status($u))
++    @if($pen['enabled'] && $pen['blocked'])
++        <div class="alert err" role="alert">
++            <x-icon name="alert" :size="18"/>
++            <div>
++                <strong>Booking Anda diblokir sementara sampai {{ $pen['until']->format('d/m/Y H:i') }}.</strong>
++                Penyebabnya {{ $pen['threshold'] }} kali tidak hadir dalam {{ $pen['window'] }} hari. Anda tetap bisa melihat denah dan booking yang sudah ada.
++                Hubungi petugas perpustakaan jika ada kendala.
++            </div>
++        </div>
++    @elseif($pen['enabled'] && $pen['count'] > 0)
++        <div class="alert warn" role="status">
++            <x-icon name="alert" :size="18"/>
++            <div>
++                Anda tercatat <strong>tidak hadir {{ $pen['count'] }} kali</strong> dalam {{ $pen['window'] }} hari terakhir.
++                @if($pen['remaining'] > 0)
++                    Jika mencapai {{ $pen['threshold'] }} kali, booking diblokir {{ $pen['block_days'] }} hari.
++                @endif
++                Batalkan booking yang tidak jadi dipakai sebelum jam mulainya supaya tidak dihitung tidak hadir.
++            </div>
++        </div>
++    @endif
++@endif
+diff --git a/routes/web.php b/routes/web.php
+index ab86e01..a13f08b 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -107,6 +107,7 @@
+ 
+         Route::get('/pengguna', [UserController::class, 'index'])->name('users.index');
+         Route::post('/pengguna/{user}/toggle', [UserController::class, 'toggle'])->name('users.toggle');
++        Route::post('/pengguna/{user}/pulihkan', [UserController::class, 'unblock'])->name('users.unblock');
+ 
+         Route::get('/laporan', [ReportController::class, 'index'])->name('reports.index');
+         Route::get('/laporan/export', [ReportController::class, 'export'])->name('reports.export');
+diff --git a/tests/Feature/NoShowPolicyTest.php b/tests/Feature/NoShowPolicyTest.php
+new file mode 100644
+index 0000000..3259497
+--- /dev/null
++++ b/tests/Feature/NoShowPolicyTest.php
+@@ -0,0 +1,227 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Exceptions\BookingException;
++use App\Models\Booking;
++use App\Models\Desk;
++use App\Models\User;
++use App\Services\BookingService;
++use App\Services\NoShowPolicy;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Carbon;
++use Tests\TestCase;
++
++class NoShowPolicyTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private int $seq = 0;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        Carbon::setTestNow(Carbon::parse('2026-10-28 12:00:00')); // Rabu
++    }
++
++    protected function tearDown(): void
++    {
++        Carbon::setTestNow();
++        parent::tearDown();
++    }
++
++    private function user(string $role = 'member'): User
++    {
++        $this->seq++;
++        return User::create([
++            'name' => "User $this->seq", 'email' => "u{$this->seq}@example.test",
++            'password' => 'password', 'role' => $role, 'is_active' => true,
++        ]);
++    }
++
++    private function desk(): Desk
++    {
++        $this->seq++;
++        return Desk::create(['code' => "T-$this->seq", 'name' => 'Meja', 'zone' => 'Ruang Referensi', 'capacity' => 1]);
++    }
++
++    /** Booking yang jam mulainya sudah lewat jauh dari toleransi check-in, belum di-check-in. */
++    private function missedBooking(User $user, string $start): Booking
++    {
++        $s = Carbon::parse($start);
++        return Booking::create([
++            'user_id' => $user->id, 'desk_id' => $this->desk()->id,
++            'start_at' => $s, 'end_at' => $s->copy()->addHour(),
++            'purpose' => 'membaca', 'status' => Booking::BOOKED,
++        ]);
++    }
++
++    private function sync(): void
++    {
++        app(BookingService::class)->sync();
++    }
++
++    public function test_dua_kali_tidak_hadir_belum_memblokir(): void
++    {
++        $u = $this->user();
++        $this->missedBooking($u, '2026-10-26 09:00');
++        $this->missedBooking($u, '2026-10-27 09:00');
++        $this->sync();
++
++        $u->refresh();
++        $this->assertSame(2, NoShowPolicy::count($u));
++        $this->assertFalse(NoShowPolicy::isBlocked($u));
++        $this->assertNull($u->booking_blocked_until);
++    }
++
++    public function test_kali_ketiga_memblokir_selama_7_hari_dan_hitungan_direset(): void
++    {
++        $u = $this->user();
++        foreach (['2026-10-25 09:00', '2026-10-26 09:00', '2026-10-27 09:00'] as $t) {
++            $this->missedBooking($u, $t);
++        }
++        $this->sync();
++
++        $u->refresh();
++        $this->assertTrue(NoShowPolicy::isBlocked($u));
++        $this->assertSame('2026-11-04 12:00:00', $u->booking_blocked_until->format('Y-m-d H:i:s'));
++        $this->assertSame(0, NoShowPolicy::count($u), 'hitungan harus mulai dari nol setelah blokir berlaku');
++    }
++
++    public function test_booking_baru_ditolak_saat_diblokir_dan_pesannya_menyebut_tanggal(): void
++    {
++        $u = $this->user();
++        foreach (['2026-10-25 09:00', '2026-10-26 09:00', '2026-10-27 09:00'] as $t) {
++            $this->missedBooking($u, $t);
++        }
++        $this->sync();
++
++        try {
++            app(BookingService::class)->create($u->refresh(), $this->desk(), Carbon::parse('2026-10-29 09:00'), 60, 'membaca');
++            $this->fail('Booking seharusnya ditolak.');
++        } catch (BookingException $e) {
++            $this->assertStringContainsString('diblokir sementara sampai 04/11/2026 12:00', $e->getMessage());
++        }
++    }
++
++    public function test_blokir_berakhir_sendiri_setelah_masanya(): void
++    {
++        $u = $this->user();
++        foreach (['2026-10-25 09:00', '2026-10-26 09:00', '2026-10-27 09:00'] as $t) {
++            $this->missedBooking($u, $t);
++        }
++        $this->sync();
++
++        Carbon::setTestNow(Carbon::parse('2026-11-04 12:01:00'));
++        $this->assertFalse(NoShowPolicy::isBlocked($u->refresh()));
++
++        $b = app(BookingService::class)->create($u, $this->desk(), Carbon::parse('2026-11-05 09:00'), 60, 'membaca');
++        $this->assertSame(Booking::BOOKED, $b->status);
++    }
++
++    public function test_tidak_hadir_yang_sudah_lewat_jendela_30_hari_tidak_dihitung(): void
++    {
++        $u = $this->user();
++        $this->missedBooking($u, '2026-09-20 09:00'); // 38 hari lalu
++        $this->missedBooking($u, '2026-09-25 09:00'); // 33 hari lalu
++        $this->missedBooking($u, '2026-10-27 09:00'); // kemarin
++        $this->sync();
++
++        $u->refresh();
++        $this->assertSame(1, NoShowPolicy::count($u));
++        $this->assertFalse(NoShowPolicy::isBlocked($u));
++    }
++
++    public function test_pembatalan_sebelum_mulai_tidak_dihitung_tidak_hadir(): void
++    {
++        $u = $this->user();
++        $b = app(BookingService::class)->create($u, $this->desk(), Carbon::parse('2026-10-29 09:00'), 60, 'membaca');
++        app(BookingService::class)->cancel($b, 'member', 'berubah rencana');
++        $this->sync();
++
++        $this->assertSame(0, NoShowPolicy::count($u->refresh()));
++    }
++
++    public function test_pengunjung_yang_check_in_tepat_waktu_tidak_dihukum(): void
++    {
++        $u = $this->user();
++        for ($i = 0; $i < 4; $i++) {
++            $s = Carbon::parse('2026-10-28 08:00')->subDays($i + 1);
++            Booking::create([
++                'user_id' => $u->id, 'desk_id' => $this->desk()->id, 'start_at' => $s, 'end_at' => $s->copy()->addHour(),
++                'purpose' => 'membaca', 'status' => Booking::COMPLETED,
++                'checked_in_at' => $s, 'checked_out_at' => $s->copy()->addHour(),
++            ]);
++        }
++        $this->sync();
++        $this->assertSame(0, NoShowPolicy::count($u));
++        $this->assertFalse(NoShowPolicy::isBlocked($u->refresh()));
++    }
++
++    public function test_admin_bisa_membuka_blokir_dan_hitungan_direset(): void
++    {
++        $admin = $this->user('admin');
++        $u = $this->user();
++        foreach (['2026-10-25 09:00', '2026-10-26 09:00', '2026-10-27 09:00'] as $t) {
++            $this->missedBooking($u, $t);
++        }
++        $this->sync();
++        $this->assertTrue(NoShowPolicy::isBlocked($u->refresh()));
++
++        $this->actingAs($admin)->post(route('admin.users.unblock', $u))->assertRedirect();
++
++        $u->refresh();
++        $this->assertFalse(NoShowPolicy::isBlocked($u));
++        $this->assertNull($u->booking_blocked_until);
++        $this->assertSame(0, NoShowPolicy::count($u));
++    }
++
++    public function test_pengunjung_biasa_tidak_boleh_membuka_blokir_dirinya_sendiri(): void
++    {
++        $u = $this->user();
++        $this->actingAs($u)->post(route('admin.users.unblock', $u))->assertForbidden();
++    }
++
++    public function test_fitur_bisa_dimatikan_lewat_config(): void
++    {
++        config(['library.no_show.enabled' => false]);
++        $u = $this->user();
++        foreach (['2026-10-25 09:00', '2026-10-26 09:00', '2026-10-27 09:00'] as $t) {
++            $this->missedBooking($u, $t);
++        }
++        $this->sync();
++
++        $this->assertFalse(NoShowPolicy::isBlocked($u->refresh()));
++        $this->assertNull($u->booking_blocked_until);
++    }
++
++    public function test_banner_dan_tombol_nonaktif_tampil_di_halaman_booking_saat_diblokir(): void
++    {
++        $u = $this->user();
++        foreach (['2026-10-25 09:00', '2026-10-26 09:00', '2026-10-27 09:00'] as $t) {
++            $this->missedBooking($u, $t);
++        }
++        $this->sync();
++
++        $html = $this->actingAs($u->refresh())->get(route('bookings.create'))->assertOk()->getContent();
++        $this->assertStringContainsString('diblokir sementara sampai 04/11/2026 12:00', $html);
++        $this->assertMatchesRegularExpression('/id="submit-btn"\s+disabled/', $html);
++    }
++
++    public function test_banner_peringatan_muncul_setelah_tidak_hadir_pertama(): void
++    {
++        $u = $this->user();
++        $this->missedBooking($u, '2026-10-27 09:00');
++        $this->sync();
++
++        $this->actingAs($u->refresh())->get(route('denah'))->assertOk()
++            ->assertSee('tidak hadir 1 kali', false);
++    }
++
++    public function test_pengunjung_bersih_tidak_melihat_banner(): void
++    {
++        $u = $this->user();
++        $this->actingAs($u)->get(route('bookings.create'))->assertOk()
++            ->assertDontSee('tidak hadir', false)->assertDontSee('diblokir', false);
++    }
++}

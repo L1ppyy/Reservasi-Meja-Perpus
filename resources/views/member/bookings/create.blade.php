@@ -1,8 +1,21 @@
 @extends('layouts.app')
 @section('title', 'Booking Meja')
 @section('content')
+@include('partials.penalty-banner')
+@php($penaltyBlocked = auth()->user() && !auth()->user()->isAdmin() && \App\Services\NoShowPolicy::isBlocked(auth()->user()))
 <div class="page-head anim-in">
-    <div><h1>Booking meja</h1><span class="muted">Jam operasional mengikuti tanggal yang dipilih: Senin–Kamis 08.00–15.00, Jumat tutup, Sabtu–Minggu 08.00–20.00. Jam yang bentrok otomatis dinonaktifkan.</span></div>
+    <div>
+        <h1>Booking meja</h1>
+        <span class="muted">Jam operasional berbeda untuk tiap ruangan dan tanggal. Jam yang bentrok atau di luar jam buka otomatis dinonaktifkan.</span>
+        <details style="margin-top:.45rem">
+            <summary class="muted" style="cursor:pointer">Lihat jam operasional</summary>
+            <ul class="muted" style="margin:.4rem 0 0;padding-left:1.1rem">
+                @foreach($scheduleLines as $line)
+                    <li>{{ $line }}</li>
+                @endforeach
+            </ul>
+        </details>
+    </div>
 </div>
 
 <form method="POST" action="{{ route('bookings.store') }}" class="card anim-in" id="bk-form">
@@ -60,7 +73,7 @@
     <div id="slots" class="slots" aria-live="polite"><div class="slot-skel"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     <p class="muted" id="slot-note" style="margin:.6rem 0 0"></p>
 
-    <p style="margin-top:1.3rem"><button class="btn" id="submit-btn"><x-icon name="calendar" :size="16"/>Booking sekarang</button></p>
+    <p style="margin-top:1.3rem"><button class="btn" id="submit-btn" @disabled($penaltyBlocked)><x-icon name="calendar" :size="16"/>Booking sekarang</button></p>
 </form>
 @endsection
 
@@ -149,7 +162,14 @@
             if (!r.ok) throw new Error();
             const j = await r.json();
             if (my !== seq) return;
-            if (j.closed) { box.innerHTML = '<span class="muted">Perpustakaan tutup pada tanggal ini.</span>'; return; }
+            if (j.closed) {
+                const sp = document.createElement('span');
+                sp.className = 'muted';
+                sp.textContent = j.reason || 'Perpustakaan tutup pada tanggal ini.';
+                box.innerHTML = '';
+                box.appendChild(sp);
+                return;
+            }
             if (!j.slots.some(s => s.available)) note.textContent = 'Tidak ada jam kosong dengan durasi ini. Coba durasi lebih singkat, tanggal, atau meja lain.';
             box.innerHTML = j.slots.map(s =>
                 '<label class="slot"><input type="radio" name="start_time" value="' + s.time + '"' +

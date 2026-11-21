@@ -21,6 +21,8 @@ class User extends Authenticatable
             'password'          => 'hashed',
             'is_active'         => 'boolean',
             'has_password'      => 'boolean',
+            'booking_blocked_until' => 'datetime',
+            'no_show_reset_at'  => 'datetime',
         ];
     }
 

@@ -27,14 +27,21 @@ class ApiController extends Controller
             'duration' => ['required', 'integer', Rule::in(config('library.durations'))],
         ]);
 
+        if (!$desk->is_active) {
+            return response()->json([
+                'message' => 'Meja ini sedang dinonaktifkan dan tidak tersedia untuk booking.',
+            ], 422);
+        }
+
         $date = Carbon::createFromFormat('Y-m-d', $data['date'])->startOfDay();
         $slots = $this->service->slots($desk, $date, (int) $data['duration'], $request->user());
-        $hours = $this->service->getOperatingHours($date);
+        $hours = $this->service->getOperatingHours($date, (string) $desk->zone);
 
         return response()->json([
             'open'   => $hours['open'] ?? null,
             'close'  => $hours['close'] ?? null,
             'closed' => $hours === null,
+            'reason' => $hours === null ? $this->service->closureReason($date, (string) $desk->zone) : null,
             'slots'  => $slots,
         ]);
     }

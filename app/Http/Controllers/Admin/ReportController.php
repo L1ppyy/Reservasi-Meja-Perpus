@@ -157,8 +157,10 @@ class ReportController extends Controller
             ->select(DB::raw('HOUR(start_at) as h'), DB::raw('COUNT(*) as total'))
             ->groupBy('h')->orderBy('h')->pluck('total', 'h');
 
-        $openHour  = (int) substr(config('library.open_time'), 0, 2);
-        $closeHour = (int) substr(config('library.close_time'), 0, 2);
+        // Jangkauan jam semua ruang (termasuk Sabtu–Minggu sampai 20.00), bukan hanya jam hari kerja.
+        $schedule  = app(\App\Services\BookingService::class);
+        $openHour  = $schedule->earliestOpenHour();
+        $closeHour = $schedule->latestCloseHour();
         $busiest   = [];
         for ($h = $openHour; $h < max($closeHour, $openHour + 1); $h++) {
             $busiest[$h] = (int) ($hours[$h] ?? 0);

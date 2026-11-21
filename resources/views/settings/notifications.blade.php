@@ -5,7 +5,7 @@
 <section class="card sset-card">
     <header class="sset-head">
         <h2>Notifikasi &amp; pengingat</h2>
-        <p class="muted">Atur bagaimana aplikasi mengingatkan sisa waktu meja Anda.</p>
+        <p class="muted">Atur pengingat browser. Pemberitahuan booking juga tersimpan di pusat notifikasi melalui ikon lonceng.</p>
     </header>
 
     <div class="pref">
@@ -49,6 +49,6 @@
         <li>Saat sisa waktu <b>5 menit</b>, agar sempat merapikan barang atau memperpanjang.</li>
         <li>Saat waktu penggunaan <b>habis</b>.</li>
     </ul>
-    <p class="hint">Pengingat hanya muncul selama halaman {{ config('app.name') }} terbuka di browser. Pengaturan di halaman ini tersimpan di perangkat dan browser yang sedang dipakai, dan berlaku untuk akun pengunjung.</p>
+    <p class="hint">Pengingat browser hanya muncul selama halaman {{ config('app.name') }} terbuka. Pemberitahuan booking dan pengingat jadwal tersimpan di pusat notifikasi akun Anda, sehingga dapat dibuka kembali melalui ikon lonceng.</p>
 </section>
 @endsection

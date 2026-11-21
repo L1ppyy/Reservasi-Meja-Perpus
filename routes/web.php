@@ -12,10 +12,12 @@ use App\Http\Controllers\BookingController;
 use App\Http\Controllers\CheckinController;
 use App\Http\Controllers\DenahController;
 use App\Http\Controllers\GoogleAuthController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
+use App\Http\Middleware\NoStoreQrPages;
 
 Route::get('/', function () {
     if (!auth()->check()) {
@@ -30,7 +32,7 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
 
     // Masuk / daftar dengan Google
     Route::get('/auth/google', [GoogleAuthController::class, 'redirect'])->middleware('throttle:20,1')->name('auth.google');
@@ -49,6 +51,11 @@ Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->
 
 /* ---------- Pengunjung (dan admin boleh melihat denah) ---------- */
 Route::middleware(['auth', EnsureAccountActive::class])->group(function () {
+    Route::get('/notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifikasi/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread-count');
+    Route::post('/notifikasi/baca-semua', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+    Route::post('/notifikasi/{notification}/baca', [NotificationController::class, 'read'])->name('notifications.read');
+
     Route::get('/denah', [DenahController::class, 'index'])->name('denah');
 
     Route::get('/booking', [BookingController::class, 'index'])->name('bookings.index');       // riwayat
@@ -59,9 +66,17 @@ Route::middleware(['auth', EnsureAccountActive::class])->group(function () {
     Route::post('/booking/{booking}/checkout', [BookingController::class, 'checkout'])->name('bookings.checkout');
     Route::post('/booking/{booking}/perpanjang', [BookingController::class, 'extend'])->name('bookings.extend');
 
-    Route::get('/scan', [CheckinController::class, 'scan'])->name('scan');
-    Route::get('/checkin/{token}', [CheckinController::class, 'show'])->name('checkin.show');
-    Route::post('/checkin/{token}', [CheckinController::class, 'store'])->name('checkin.store');
+    Route::get('/scan', [CheckinController::class, 'scan'])
+    ->middleware(NoStoreQrPages::class)
+    ->name('scan');
+
+    Route::get('/checkin/{token}', [CheckinController::class, 'show'])
+    ->middleware(['throttle:30,1', NoStoreQrPages::class])
+    ->name('checkin.show');
+
+    Route::post('/checkin/{token}', [CheckinController::class, 'store'])
+    ->middleware(['throttle:5,1', NoStoreQrPages::class])
+    ->name('checkin.store');
 
     // Pengaturan: profil, keamanan, notifikasi, bantuan (pengunjung & admin)
     Route::prefix('pengaturan')->name('settings.')->group(function () {
@@ -107,6 +122,7 @@ Route::middleware(['auth', EnsureAccountActive::class, EnsureAdmin::class])
 
         Route::get('/pengguna', [UserController::class, 'index'])->name('users.index');
         Route::post('/pengguna/{user}/toggle', [UserController::class, 'toggle'])->name('users.toggle');
+        Route::post('/pengguna/{user}/pulihkan', [UserController::class, 'unblock'])->name('users.unblock');
 
         Route::get('/laporan', [ReportController::class, 'index'])->name('reports.index');
         Route::get('/laporan/export', [ReportController::class, 'export'])->name('reports.export');
