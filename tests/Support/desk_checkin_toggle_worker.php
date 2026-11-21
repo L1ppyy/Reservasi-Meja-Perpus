@@ -70,7 +70,7 @@ try {
 } catch (BookingException $exception) {
     echo json_encode(['result' => 'rejected', 'message' => $exception->getMessage()], JSON_UNESCAPED_SLASHES) . PHP_EOL;
     exit(0);
-} catch (Illuminate\\Database\\Eloquent\\ModelNotFoundException $exception) {
+} catch (\\Illuminate\\Database\\Eloquent\\ModelNotFoundException $exception) {
     echo json_encode(['result' => 'rejected', 'message' => 'Meja tidak lagi tersedia.'], JSON_UNESCAPED_SLASHES) . PHP_EOL;
     exit(0);
 } catch (Throwable $exception) {
