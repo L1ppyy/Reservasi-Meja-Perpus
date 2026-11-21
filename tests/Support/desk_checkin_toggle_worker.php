@@ -43,17 +43,24 @@ try {
         exit(0);
     }
 
-    if ($operation === 'toggle') {
+    if ($operation === 'toggle' || $operation === 'destroy') {
         User::findOrFail((int) $adminId);
-        // Jalankan method controller yang sama dengan route admin, dengan request referer
-        // agar redirect()->back() memiliki konteks HTTP meskipun worker berjalan via CLI.
-        $request = Request::create('/admin/desks/' . $deskId . '/toggle', 'POST', [], [], [], [
+        // Panggil method controller yang sama dengan route admin.
+        // Referer dibutuhkan agar redirect()->back() bekerja saat worker via CLI.
+        $action = $operation === 'destroy' ? 'destroy' : 'toggle';
+        $method = $operation === 'destroy' ? 'DELETE' : 'POST';
+        $request = Request::create('/admin/desks/' . $deskId, $method, [], [], [], [
             'HTTP_REFERER' => '/admin/desks',
         ]);
         $app->instance('request', $request);
-        $response = app(DeskController::class)->toggle($desk, $service);
+        $controller = app(DeskController::class);
+        $response = $operation === 'destroy'
+            ? $controller->destroy($desk, $service)
+            : $controller->toggle($desk, $service);
+
         echo json_encode([
             'result' => 'success',
+            'action' => $action,
             'status' => method_exists($response, 'getStatusCode') ? $response->getStatusCode() : null,
         ], JSON_UNESCAPED_SLASHES) . PHP_EOL;
         exit(0);
@@ -62,6 +69,9 @@ try {
     throw new RuntimeException('Operasi worker tidak dikenal.');
 } catch (BookingException $exception) {
     echo json_encode(['result' => 'rejected', 'message' => $exception->getMessage()], JSON_UNESCAPED_SLASHES) . PHP_EOL;
+    exit(0);
+} catch (Illuminate\\Database\\Eloquent\\ModelNotFoundException $exception) {
+    echo json_encode(['result' => 'rejected', 'message' => 'Meja tidak lagi tersedia.'], JSON_UNESCAPED_SLASHES) . PHP_EOL;
     exit(0);
 } catch (Throwable $exception) {
     fwrite(STDERR, get_class($exception) . ': ' . $exception->getMessage() . PHP_EOL);
