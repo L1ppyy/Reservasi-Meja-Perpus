@@ -2,8 +2,8 @@
 
 namespace Tests;
 
-use Illuminate\\Foundation\\Application;
-use Illuminate\\Foundation\\Testing\\TestCase as BaseTestCase;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
@@ -32,7 +32,7 @@ abstract class TestCase extends BaseTestCase
             $database = (string) ($connection['database'] ?? '');
 
             // Izinkan database utama test dan database paralel Laravel, mis. *_test_1.
-            if (!preg_match('/_test(?:_\\d+)?$/i', $database)) {
+            if (!preg_match('/_test(?:_\d+)?$/i', $database)) {
                 throw new RuntimeException(
                     'Pengujian dihentikan demi keamanan: database MySQL yang dipilih '
                     . '("' . ($database !== '' ? $database : '(kosong)') . '") bukan database khusus test. '
