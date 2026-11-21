@@ -29,7 +29,8 @@ class AdminDeskDestroyTest extends TestCase
     {
         $admin = $this->makeUser('admin', 'admin-destroy@example.test');
         $member = $this->makeUser('member', 'member-destroy@example.test');
-        $desk = $this->makeDesk();
+        $originalCode = 'D' . str_repeat('X', 29); // Batas validasi kode meja: 30 karakter.
+        $desk = $this->makeDesk($originalCode);
         $booking = $this->makeBooking($member, $desk, Booking::BOOKED);
 
         $this->actingAs($admin)
@@ -38,14 +39,16 @@ class AdminDeskDestroyTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSoftDeleted('desks', ['id' => $desk->id]);
+        $releasedDesk = Desk::withTrashed()->findOrFail($desk->id);
+        $this->assertLessThanOrEqual(30, strlen($releasedDesk->code));
         $this->assertSame(Booking::CANCELLED, $booking->fresh()->status);
         $this->assertSame('admin', $booking->fresh()->cancelled_by);
         $this->assertSame('Meja dihapus oleh admin', $booking->fresh()->cancel_reason);
 
         // Kode meja lama tetap dapat dipakai oleh meja baru karena kode pada
         // baris soft-delete dibebaskan di dalam transaksi penghapusan.
-        $replacement = $this->makeDesk('DESTROY-01');
-        $this->assertSame('DESTROY-01', $replacement->code);
+        $replacement = $this->makeDesk($originalCode);
+        $this->assertSame($originalCode, $replacement->code);
     }
 
     public function test_admin_cannot_delete_desk_while_a_session_is_active(): void
