@@ -105,16 +105,23 @@ Untuk uji coba pada jaringan lokal yang sama, jalankan:
 ```bash
 php artisan serve --host=0.0.0.0 --port=8000
 ```
+Jika menggunakan integrasi Google Login atau membutuhkan URL aplikasi yang konsisten, sesuaikan `APP_URL` pada `.env` dengan alamat server yang digunakan, kemudian jalankan `php artisan config:clear`.
+
+Pastikan URL callback Google OAuth dan domain reCAPTCHA juga sesuai dengan alamat yang digunakan.
 
 Buka `http://ALAMAT-IP-KOMPUTER-SERVER:8000` dari perangkat lain. Pastikan firewall mengizinkan koneksi pada port tersebut dan kedua perangkat berada pada jaringan yang sama.
 
 Penggunaan HTTP pada jaringan lokal memiliki keterbatasan keamanan dan fitur browser, termasuk akses kamera/QR pada beberapa perangkat. Untuk penggunaan publik/produksi, gunakan HTTPS dan konfigurasi web server yang benar. Jangan mengekspos server development Artisan langsung ke internet.
 
-## Integrasi Google Login dan reCAPTCHA (opsional)
+## Integrasi Google Login dan reCAPTCHA
 
-Jika fitur Google Login digunakan, isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, dan bila diperlukan `GOOGLE_REDIRECT_URI` di `.env`. Redirect URI pada Google Cloud Console harus sama persis dengan callback aplikasi. Pastikan Authorized redirect URI pada Google Cloud Console sama persis dengan URL callback aplikasi yang digunakan.
+reCAPTCHA digunakan pada proses autentikasi yang mewajibkan validasi CAPTCHA. Isi `NOCAPTCHA_SITEKEY` dan `NOCAPTCHA_SECRET` dengan pasangan key yang sesuai untuk domain yang digunakan.
 
-Jika reCAPTCHA diaktifkan, isi `NOCAPTCHA_SITEKEY` dan `NOCAPTCHA_SECRET` dengan pasangan key yang sesuai untuk domain yang digunakan. Jangan menggunakan secret key pada kode frontend atau membagikannya.
+Untuk pengembangan lokal, daftarkan domain yang digunakan, misalnya `localhost` atau `127.0.0.1`. Jika aplikasi diakses melalui jaringan LAN, daftarkan juga domain atau alamat IP yang digunakan sesuai dukungan konfigurasi Google reCAPTCHA.
+
+Jangan menggunakan secret key pada kode frontend atau membagikannya.
+
+Jika fitur Google Login digunakan, isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, dan bila diperlukan `GOOGLE_REDIRECT_URI` di `.env`. Pastikan Authorized redirect URI pada Google Cloud Console sama persis dengan URL callback aplikasi yang digunakan.
 
 Setelah mengubah konfigurasi, jalankan:
 
