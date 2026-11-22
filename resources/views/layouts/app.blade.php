@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
     {{-- Di HP, menu Pengaturan sudah ada di tab bawah; ikon di navbar atas disembunyikan agar tidak meluap. --}}
     <style>@media(max-width:820px){.me .me-gear{display:none}}</style>
     @stack('head')
@@ -122,7 +122,6 @@
 @endif
 
 <div id="toasts" aria-live="polite"></div>
-<script src="{{ asset('js/app.js') }}"></script>
 @if($user)
 <script>
 (() => {
