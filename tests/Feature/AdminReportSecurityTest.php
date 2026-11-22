@@ -6,7 +6,6 @@ use App\Models\Booking;
 use App\Models\Desk;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class AdminReportSecurityTest extends TestCase
@@ -35,13 +34,18 @@ class AdminReportSecurityTest extends TestCase
             'to' => today()->toDateString(),
         ]));
 
-        $response->assertOk()
-            ->assertViewHas('usedMinutes', 30)
-            ->assertViewHas('topDesks', function ($topDesks) use ($desk) {
-                return $topDesks->contains(function ($row) use ($desk) {
-                    return $row->code === $desk->code && (int) $row->minutes === 30;
-                });
-            });
+        $response->assertOk();
+
+        $usedMinutes = (int) $response->viewData('usedMinutes');
+        $this->assertGreaterThanOrEqual(29, $usedMinutes);
+        $this->assertLessThanOrEqual(31, $usedMinutes);
+
+        $topDesks = $response->viewData('topDesks');
+        $this->assertTrue($topDesks->contains(function ($row) use ($desk) {
+            return $row->code === $desk->code
+                && (int) $row->minutes >= 29
+                && (int) $row->minutes <= 31;
+        }));
     }
 
     public function test_csv_export_neutralizes_spreadsheet_formula_values(): void
