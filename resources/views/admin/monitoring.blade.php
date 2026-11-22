@@ -9,8 +9,8 @@
 @endsection
 
 @push('scripts')
-<script>
-initBoard({
+<script type="module">
+window.initBoard({
     type: 'monitor',
     el: document.getElementById('mon'),
     url: @json(route('admin.monitoring.data')),

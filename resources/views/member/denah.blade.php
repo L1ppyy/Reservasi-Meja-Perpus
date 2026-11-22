@@ -113,8 +113,8 @@
 @endsection
 
 @push('scripts')
-<script>
-initBoard({
+<script type="module">
+window.initBoard({
     el: document.getElementById('board'),
     url: @json(url('/api/desks/status')),
     bookUrl: @json(route('bookings.create')),
