@@ -112,7 +112,7 @@ Penggunaan HTTP pada jaringan lokal memiliki keterbatasan keamanan dan fitur bro
 
 ## Integrasi Google Login dan reCAPTCHA (opsional)
 
-Jika fitur Google Login digunakan, isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, dan bila diperlukan `GOOGLE_REDIRECT_URI` di `.env`. Redirect URI pada Google Cloud Console harus sama persis dengan callback aplikasi. Lihat [PANDUAN-LOGIN-GOOGLE.md](PANDUAN-LOGIN-GOOGLE.md) untuk langkah konfigurasi yang lebih rinci.
+Jika fitur Google Login digunakan, isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, dan bila diperlukan `GOOGLE_REDIRECT_URI` di `.env`. Redirect URI pada Google Cloud Console harus sama persis dengan callback aplikasi. Pastikan Authorized redirect URI pada Google Cloud Console sama persis dengan URL callback aplikasi yang digunakan.
 
 Jika reCAPTCHA diaktifkan, isi `NOCAPTCHA_SITEKEY` dan `NOCAPTCHA_SECRET` dengan pasangan key yang sesuai untuk domain yang digunakan. Jangan menggunakan secret key pada kode frontend atau membagikannya.
 
