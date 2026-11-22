@@ -1,59 +1,157 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Reservasi Meja Perpustakaan Kota Bogor
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi web untuk mengelola reservasi meja pengunjung Perpustakaan Kota Bogor. Sistem menyediakan akun anggota dan administrator, denah serta pemilihan meja, reservasi, check-in QR, pemantauan penggunaan meja, dan laporan.
 
-## About Laravel
+## Teknologi
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- PHP 8.2 atau lebih baru
+- Laravel 12
+- MySQL / MariaDB
+- Composer
+- Node.js dan npm
+- Vite untuk membangun aset CSS dan JavaScript
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Persyaratan
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Pastikan perangkat sudah memiliki:
 
-## Learning Laravel
+- XAMPP dengan Apache, MySQL, dan ekstensi PHP yang dibutuhkan Laravel (termasuk `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `curl`, `zip`, dan `gd`).
+- Composer.
+- Node.js dan npm.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+Untuk pengembangan lokal di Windows, contoh perintah npm menggunakan `npm.cmd`. Ini dapat digunakan jika PowerShell memblokir skrip `npm.ps1`.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Instalasi lokal (XAMPP)
 
-## Laravel Sponsors
+1. **Jalankan MySQL** dari XAMPP Control Panel. Apache diperlukan jika aplikasi akan diakses melalui konfigurasi virtual host; untuk langkah pengembangan di bawah, server Laravel akan dijalankan dengan Artisan.
+2. **Buat database kosong** bernama `reservasi_meja_perpus` melalui phpMyAdmin atau MySQL. Gunakan collation `utf8mb4_unicode_ci` jika diminta.
+3. **Clone repository** dan masuk ke folder project:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+   ```bash
+   git clone https://github.com/L1ppyy/Reservasi-Meja-Perpus.git
+   cd Reservasi-Meja-Perpus
+   ```
 
-### Premium Partners
+   Jika repository bersifat privat, pastikan akun GitHub memiliki akses.
+4. **Pasang dependency PHP**:
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+   ```bash
+   composer install
+   ```
 
-## Contributing
+5. **Buat file konfigurasi lokal**:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+   Windows PowerShell:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-## Code of Conduct
+   macOS / Linux:
+   ```bash
+   cp .env.example .env
+   ```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+6. **Sesuaikan konfigurasi database** di `.env`. Untuk instalasi XAMPP standar, nilai awal biasanya:
+   - `DB_CONNECTION=mysql`
+   - `DB_HOST=127.0.0.1`
+   - `DB_PORT=3306`
+   - `DB_DATABASE=reservasi_meja_perpus`
+   - `DB_USERNAME=root`
+   - `DB_PASSWORD=` (kosong, kecuali MySQL lokal memakai password)
 
-## Security Vulnerabilities
+7. **Buat application key dan jalankan migrasi + seeder**:
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+   ```bash
+   php artisan key:generate
+   php artisan migrate --seed
+   ```
 
-## License
+   Seeder menambahkan data meja awal untuk ruang baca. Seeder tidak membuat akun administrator bawaan.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+8. **Buat akun administrator** secara interaktif:
+
+   ```bash
+   php artisan app:create-admin
+   ```
+
+   Ikuti prompt untuk memasukkan nama, email, dan password administrator. Gunakan password kuat minimal 12 karakter. Jangan membagikan kredensial administrator.
+
+9. **Pasang dependency frontend dan build aset**:
+
+   Windows PowerShell:
+   ```powershell
+   npm.cmd install
+   npm.cmd run build
+   ```
+
+   Terminal lain:
+   ```bash
+   npm install
+   npm run build
+   ```
+
+10. **Jalankan aplikasi untuk pengembangan lokal**:
+
+    ```bash
+    php artisan serve
+    ```
+
+    Buka alamat yang ditampilkan Artisan (umumnya http://127.0.0.1:8000).
+
+## Mengakses dari perangkat lain di jaringan lokal
+
+Untuk uji coba pada jaringan lokal yang sama, jalankan:
+
+```bash
+php artisan serve --host=0.0.0.0 --port=8000
+```
+
+Buka `http://ALAMAT-IP-KOMPUTER-SERVER:8000` dari perangkat lain. Pastikan firewall mengizinkan koneksi pada port tersebut dan kedua perangkat berada pada jaringan yang sama.
+
+Penggunaan HTTP pada jaringan lokal memiliki keterbatasan keamanan dan fitur browser, termasuk akses kamera/QR pada beberapa perangkat. Untuk penggunaan publik/produksi, gunakan HTTPS dan konfigurasi web server yang benar. Jangan mengekspos server development Artisan langsung ke internet.
+
+## Integrasi Google Login dan reCAPTCHA (opsional)
+
+Jika fitur Google Login digunakan, isi `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, dan bila diperlukan `GOOGLE_REDIRECT_URI` di `.env`. Redirect URI pada Google Cloud Console harus sama persis dengan callback aplikasi. Lihat [PANDUAN-LOGIN-GOOGLE.md](PANDUAN-LOGIN-GOOGLE.md) untuk langkah konfigurasi yang lebih rinci.
+
+Jika reCAPTCHA diaktifkan, isi `NOCAPTCHA_SITEKEY` dan `NOCAPTCHA_SECRET` dengan pasangan key yang sesuai untuk domain yang digunakan. Jangan menggunakan secret key pada kode frontend atau membagikannya.
+
+Setelah mengubah konfigurasi, jalankan:
+
+```bash
+php artisan config:clear
+```
+
+## Menjalankan pengujian
+
+Pengujian menggunakan database MySQL khusus bernama `reservasi_meja_test`, bukan database aplikasi. Buat database kosong tersebut terlebih dahulu di MySQL lokal, lalu jalankan:
+
+```bash
+php artisan test
+```
+
+Konfigurasi test dipaksa melalui `phpunit.xml` dan dilindungi oleh pemeriksaan di `tests/TestCase.php`. Jangan mengganti database pengujian menjadi database aplikasi atau database yang berisi data penting. Pengujian dapat menghapus dan membuat ulang tabel pada database khusus test.
+
+Panduan tambahan tersedia di [docs/testing-database.md](docs/testing-database.md).
+
+## Perintah yang sering digunakan
+
+| Perintah | Kegunaan |
+| --- | --- |
+| `php artisan migrate --seed` | Menjalankan migrasi dan mengisi data meja awal |
+| `php artisan app:create-admin` | Membuat akun administrator |
+| `php artisan test` | Menjalankan seluruh pengujian |
+| `npm.cmd run build` | Build aset frontend di Windows PowerShell |
+| `php artisan config:clear` | Menghapus cache konfigurasi |
+
+## Keamanan dan konfigurasi
+
+- Jangan commit file `.env`, application key, password, OAuth secret, atau reCAPTCHA secret.
+- Gunakan `APP_DEBUG=false` pada lingkungan produksi.
+- Gunakan HTTPS untuk deployment produksi.
+- Buat backup database secara berkala.
+- Jangan menjalankan pengujian pada database aplikasi atau database produksi.
+
+## Lisensi
+
+Hak penggunaan dan distribusi project mengikuti ketentuan yang ditetapkan pemilik repository.
