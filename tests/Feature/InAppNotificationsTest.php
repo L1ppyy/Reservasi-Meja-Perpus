@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\Desk;
 use App\Models\User;
 use App\Notifications\BookingInAppNotification;
+use App\Services\BookingService;
 use App\Services\InAppNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -29,7 +30,7 @@ class InAppNotificationsTest extends TestCase
     private function makeBooking(User $user, string $status = Booking::BOOKED): Booking
     {
         $desk = Desk::create([
-            'code' => 'LAS-' . random_int(10, 99),
+            'code' => 'LAS-'.random_int(10, 99),
             'name' => 'Meja Uji Notifikasi',
             'zone' => 'Ruang Baca R.A. Lasminingrat',
             'capacity' => 1,
@@ -90,12 +91,50 @@ class InAppNotificationsTest extends TestCase
         $this->assertSame(1, $member->notifications()->where('type', BookingInAppNotification::class)->count());
     }
 
+    public function test_notification_service_allows_different_events_and_bookings(): void
+    {
+        $member = $this->makeMember('notif-multiple@example.test');
+        $bookingOne = $this->makeBooking($member);
+        $bookingTwo = $this->makeBooking($member);
+
+        $service = app(InAppNotificationService::class);
+
+        $service->sendOnce($member, 'booking_start_reminder_15', 'Pengingat', 'Booking pertama.', $bookingOne);
+        $service->sendOnce($member, 'booking_start_reminder_15', 'Pengingat', 'Booking kedua.', $bookingTwo);
+        $service->sendOnce($member, 'booking_cancelled', 'Dibatalkan', 'Booking pertama dibatalkan.', $bookingOne);
+
+        $notifications = $member->notifications()
+            ->where('type', BookingInAppNotification::class)
+            ->get();
+
+        $this->assertCount(3, $notifications);
+
+        $actual = $notifications
+            ->map(fn ($notification) => [
+                $notification->data['event'],
+                $notification->data['booking_id'],
+            ])
+            ->all();
+
+        $expected = [
+            ['booking_start_reminder_15', $bookingOne->id],
+            ['booking_start_reminder_15', $bookingTwo->id],
+            ['booking_cancelled', $bookingOne->id],
+        ];
+
+        sort($actual);
+        sort($expected);
+
+        $this->assertSame($expected, $actual);
+
+    }
+
     public function test_cancelling_booking_creates_an_in_app_notification(): void
     {
         $member = $this->makeMember('notif-cancel@example.test');
         $booking = $this->makeBooking($member);
 
-        app(\App\Services\BookingService::class)->cancel($booking, 'admin', 'Jadwal berubah');
+        app(BookingService::class)->cancel($booking, 'admin', 'Jadwal berubah');
 
         $this->assertSame(Booking::CANCELLED, $booking->fresh()->status);
         $this->assertSame(1, $member->notifications()->where('type', BookingInAppNotification::class)->count());
@@ -110,15 +149,48 @@ class InAppNotificationsTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-11-19 10:00:00', 'Asia/Jakarta'));
 
         $member = $this->makeMember('notif-reminder@example.test');
+
         $upcoming = $this->makeBooking($member, Booking::BOOKED);
-        $upcoming->update(['start_at' => now()->addMinutes(15), 'end_at' => now()->addMinutes(75)]);
+        $upcoming->update([
+            'start_at' => now()->addMinutes(15),
+            'end_at' => now()->addMinutes(75),
+        ]);
 
         $active = $this->makeBooking($member, Booking::ACTIVE);
-        $active->update(['start_at' => now()->subMinutes(45), 'end_at' => now()->addMinutes(15)]);
+        $active->update([
+            'start_at' => now()->subMinutes(45),
+            'end_at' => now()->addMinutes(15),
+        ]);
+
+        $secondActive = $this->makeBooking($member, Booking::ACTIVE);
+        $secondActive->update([
+            'start_at' => now()->subMinutes(45),
+            'end_at' => now()->addMinutes(15),
+        ]);
 
         $this->artisan('notifications:booking-reminders')->assertExitCode(0);
         $this->artisan('notifications:booking-reminders')->assertExitCode(0);
 
-        $this->assertSame(2, $member->notifications()->where('type', BookingInAppNotification::class)->count());
+        $notifications = $member->notifications()
+            ->where('type', BookingInAppNotification::class)
+            ->get();
+
+        $this->assertCount(3, $notifications);
+
+        $this->assertSame(
+            [
+                ['booking_start_reminder_15', $upcoming->id],
+                ['session_end_reminder_15', $active->id],
+                ['session_end_reminder_15', $secondActive->id],
+            ],
+            $notifications
+                ->sortBy(fn ($notification) => $notification->data['booking_id'])
+                ->map(fn ($notification) => [
+                    $notification->data['event'],
+                    $notification->data['booking_id'],
+                ])
+                ->values()
+                ->all(),
+        );
     }
 }
