@@ -38,9 +38,11 @@ class ReportController extends Controller
         $totalBookings = $byStatus->sum();
         $sessions      = ($byStatus[Booking::ACTIVE] ?? 0) + ($byStatus[Booking::COMPLETED] ?? 0);
 
+        // Samakan dengan statistik meja: sesi ACTIVE tetap dihitung sampai waktu sekarang.
         $usedMinutes = (int) Booking::whereBetween('start_at', [$from, $to])
-            ->whereNotNull('checked_in_at')->whereNotNull('checked_out_at')
-            ->sum(DB::raw('TIMESTAMPDIFF(MINUTE, checked_in_at, checked_out_at)'));
+            ->whereIn('status', [Booking::ACTIVE, Booking::COMPLETED])
+            ->whereNotNull('checked_in_at')
+            ->sum(DB::raw('GREATEST(0, TIMESTAMPDIFF(MINUTE, checked_in_at, COALESCE(checked_out_at, NOW())))'));
 
         $topDesks = Booking::join('desks', 'desks.id', '=', 'bookings.desk_id')
             ->whereBetween('bookings.start_at', [$from, $to])
@@ -49,7 +51,7 @@ class ReportController extends Controller
                 'desks.code',
                 'desks.name',
                 DB::raw('COUNT(*) as total'),
-                DB::raw('COALESCE(SUM(TIMESTAMPDIFF(MINUTE, bookings.checked_in_at, COALESCE(bookings.checked_out_at, NOW()))), 0) as minutes')
+                DB::raw('COALESCE(SUM(GREATEST(0, TIMESTAMPDIFF(MINUTE, bookings.checked_in_at, COALESCE(bookings.checked_out_at, NOW())))), 0) as minutes')
             )
             ->groupBy('desks.id', 'desks.code', 'desks.name')
             ->orderByDesc('total')->orderByDesc('minutes')->limit(10)->get();
@@ -176,6 +178,21 @@ class ReportController extends Controller
         ]);
     }
 
+    /**
+     * Netralisasi nilai teks yang berpotensi ditafsirkan sebagai formula spreadsheet.
+     * Prefix apostrof membuat Excel memperlakukannya sebagai teks.
+     */
+    private static function safeCsvCell($value): string
+    {
+        $value = (string) ($value ?? '');
+
+        if (preg_match('/^[\\x00-\\x20]*[=+\\-@]/u', $value) || preg_match('/^[\\t\\r\\n]/', $value)) {
+            return "'" . $value;
+        }
+
+        return $value;
+    }
+
     /** Export CSV — langsung bisa dibuka di Microsoft Excel. */
     public function export(Request $request)
     {
@@ -191,14 +208,14 @@ class ReportController extends Controller
             Booking::with(['desk', 'user'])->whereBetween('start_at', [$from, $to])
                 ->orderBy('start_at')->chunk(500, function ($rows) use ($out) {
                     foreach ($rows as $b) {
-                        fputcsv($out, [
-                            $b->code, $b->desk->code, $b->user->name, $b->user->member_id, $b->user->email,
+                        fputcsv($out, array_map([self::class, 'safeCsvCell'], [
+                            $b->code, $b->desk?->code, $b->user?->name, $b->user?->member_id, $b->user?->email,
                             $b->purpose_label, $b->purpose_detail,
                             $b->start_at->format('Y-m-d'), $b->start_at->format('H:i'), $b->end_at->format('H:i'),
                             $b->status_label,
                             $b->checked_in_at?->format('H:i'), $b->checked_out_at?->format('H:i'),
                             $b->used_minutes, $b->extended_minutes,
-                        ]);
+                        ]));
                     }
                 });
             fclose($out);
