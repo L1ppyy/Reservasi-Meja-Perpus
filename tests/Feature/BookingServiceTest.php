@@ -84,6 +84,111 @@ class BookingServiceTest extends TestCase
         }
     }
 
+	
+public function test_booking_is_rejected_for_inactive_desk(): void
+{
+    $user = $this->makeUser();
+    $desk = $this->makeDesk();
+    $desk->update(['is_active' => false]);
+
+    try {
+        app(BookingService::class)->create(
+            $user,
+            $desk,
+            Carbon::parse('2026-10-28 09:00:00'),
+            60,
+            'membaca'
+        );
+
+        $this->fail('Booking pada meja nonaktif seharusnya ditolak.');
+    } catch (BookingException $exception) {
+        $this->assertSame('Meja ini sedang dinonaktifkan.', $exception->getMessage());
+    }
+}
+
+public function test_user_cannot_create_overlapping_booking_on_another_desk(): void
+{
+    $service = app(BookingService::class);
+    $user = $this->makeUser();
+    $firstDesk = $this->makeDesk();
+    $secondDesk = $this->makeDesk();
+    $start = Carbon::parse('2026-10-28 09:00:00');
+
+    $service->create($user, $firstDesk, $start, 60, 'membaca');
+
+    try {
+        $service->create(
+            $user,
+            $secondDesk,
+            $start->copy()->addMinutes(30),
+            60,
+            'belajar'
+        );
+
+        $this->fail('Booking pengguna yang bertabrakan di meja berbeda seharusnya ditolak.');
+    } catch (BookingException $exception) {
+        $this->assertSame(
+            'Anda sudah punya booking lain yang bertabrakan dengan jam ini.',
+            $exception->getMessage()
+        );
+    }
+}
+
+public function test_user_cannot_exceed_maximum_active_bookings(): void
+{
+    $service = app(BookingService::class);
+    $user = $this->makeUser();
+    $start = Carbon::parse('2026-10-28 09:00:00');
+
+    $firstBooking = $service->create(
+        $user,
+        $this->makeDesk(),
+        $start,
+        60,
+        'membaca'
+    );
+
+    $secondBooking = $service->create(
+        $user,
+        $this->makeDesk(),
+        $start->copy()->addHours(2),
+        60,
+        'belajar'
+    );
+
+    $this->assertSame(Booking::BOOKED, $firstBooking->status);
+    $this->assertSame(Booking::BOOKED, $secondBooking->status);
+
+    try {
+        $service->create(
+            $user,
+            $this->makeDesk(),
+            $start->copy()->addHours(4),
+            60,
+            'membaca'
+        );
+
+        $this->fail('Booking ketiga seharusnya ditolak karena batas maksimal telah tercapai.');
+    } catch (BookingException $exception) {
+        $this->assertStringContainsString('Batas booking aktif tercapai', $exception->getMessage());
+    }
+}
+
+public function test_booking_beyond_maximum_advance_days_is_rejected(): void
+{
+    $this->expectException(BookingException::class);
+    $this->expectExceptionMessage('Booking hanya bisa dibuat maksimal 7 hari ke depan.');
+
+    app(BookingService::class)->create(
+        $this->makeUser(),
+        $this->makeDesk(),
+        Carbon::parse('2026-11-05 09:00:00'),
+        60,
+        'membaca'
+    );
+}
+
+
     public function test_sync_marks_late_booking_as_no_show(): void
     {
         $user = $this->makeUser();
