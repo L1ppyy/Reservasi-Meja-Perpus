@@ -127,12 +127,27 @@
 (() => {
     const endpoint = @json(route('notifications.unread-count'));
     const notificationsUrl = @json(route('notifications.index'));
+
+    let inFlight = false;
+    let intervalId = null;
+
     const update = async () => {
+        if (document.hidden || inFlight) return;
+
+        inFlight = true;
+
         try {
-            const response = await fetch(endpoint, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+            const response = await fetch(endpoint, {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            });
+
             if (!response.ok) return;
+
             const data = await response.json();
+
             document.querySelectorAll('.notification-nav .nav-notif-count, .side-nav .sitem .nav-notif-count').forEach((node) => node.remove());
+
             if (data.count > 0) {
                 document.querySelectorAll('.notification-nav, .side-nav .sitem[href="' + notificationsUrl + '"]').forEach((link) => {
                     const badge = document.createElement('span');
@@ -141,9 +156,38 @@
                     link.appendChild(badge);
                 });
             }
-        } catch (_) { /* badge diperbarui lagi pada polling berikutnya */ }
+        } catch (_) {
+            /* badge diperbarui lagi pada polling berikutnya */
+        } finally {
+            inFlight = false;
+        }
     };
-    window.setInterval(update, 30000);
+
+    const startPolling = () => {
+        if (intervalId === null) {
+            intervalId = window.setInterval(update, 30000);
+        }
+    };
+
+    const stopPolling = () => {
+        if (intervalId !== null) {
+            window.clearInterval(intervalId);
+            intervalId = null;
+        }
+    };
+
+    if (!document.hidden) {
+        startPolling();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            stopPolling();
+        } else {
+            update();
+            startPolling();
+        }
+    });
 })();
 </script>
 @endif

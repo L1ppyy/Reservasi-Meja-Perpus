@@ -329,16 +329,31 @@ window.initBoard = function (cfg) {
     if (nb) nb.hidden = !('Notification' in window) || Notification.permission !== 'default';
   }
 
+  let pollMineInFlight = false;
+
   async function pollMine() {
+    if (document.hidden || pollMineInFlight) return;
+
+    pollMineInFlight = true;
+
     try {
-      const r = await fetch(document.body.dataset.apiMine || '/api/my-active', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      const r = await fetch(document.body.dataset.apiMine || '/api/my-active', {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin'
+      });
+
       if (!r.ok) return;
+
       const j = await r.json();
       setServerTime(j.server_time);
       checkNotify();          // pastikan notifikasi "habis" sempat terkirim sebelum data diganti
       active = j.active;
       updateBar();
-    } catch (e) {}
+    } catch (e) {
+      /* jaringan putus: coba lagi pada polling berikutnya */
+    } finally {
+      pollMineInFlight = false;
+    }
   }
 
   /* ---------- sidebar admin (mobile) ---------- */
@@ -377,9 +392,36 @@ window.initBoard = function (cfg) {
     initSidebar();
     initRipple();
 
-    if (document.body.dataset.member === '1') {
-      pollMine();
-      setInterval(pollMine, 20000);
+if (document.body.dataset.member === '1') {
+      let pollMineIntervalId = null;
+
+      const startMinePolling = () => {
+        if (pollMineIntervalId === null) {
+          pollMineIntervalId = setInterval(pollMine, 20000);
+        }
+      };
+
+      const stopMinePolling = () => {
+        if (pollMineIntervalId !== null) {
+          clearInterval(pollMineIntervalId);
+          pollMineIntervalId = null;
+        }
+      };
+
+      if (!document.hidden) {
+        pollMine();
+        startMinePolling();
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          stopMinePolling();
+        } else {
+          pollMine();
+          startMinePolling();
+        }
+      });
+
       const nb = document.getElementById('sp-notif');
       if (nb) nb.addEventListener('click', () => Notification.requestPermission().then(updateBar));
     }
