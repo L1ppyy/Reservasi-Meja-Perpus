@@ -21,14 +21,19 @@ class CheckinController extends Controller
     /** Dibuka saat QR di meja dipindai: tampilkan konfirmasi, belum mengubah data. */
     public function show(string $token)
     {
-        $desk = Desk::where('qr_token', $token)->firstOrFail();
+        $desk = Desk::where('qr_token', $token)->first();
+
+        if (!$desk) {
+            return redirect()->route('scan')
+                ->with('qr_error', 'QR tidak dikenali. Pastikan Anda memindai QR meja resmi perpustakaan.');
+        }
 
         try {
             $booking = $this->service->findCheckinBooking(auth()->user(), $desk);
-            $error   = null;
+            $error = null;
         } catch (BookingException $e) {
             $booking = null;
-            $error   = $e->getMessage();
+            $error = $e->getMessage();
         }
 
         return view('member.checkin.confirm', compact('desk', 'booking', 'error', 'token'));
@@ -36,12 +41,18 @@ class CheckinController extends Controller
 
     public function store(string $token)
     {
-        $desk = Desk::where('qr_token', $token)->firstOrFail();
+        $desk = Desk::where('qr_token', $token)->first();
+
+        if (!$desk) {
+            return redirect()->route('scan')
+                ->with('qr_error', 'QR tidak dikenali. Pastikan Anda memindai QR meja resmi perpustakaan.');
+        }
 
         try {
             $booking = $this->service->checkIn(auth()->user(), $desk);
         } catch (BookingException $e) {
-            return redirect()->route('checkin.show', $token)->withErrors(['booking' => $e->getMessage()]);
+            return redirect()->route('checkin.show', $token)
+                ->withErrors(['booking' => $e->getMessage()]);
         }
 
         return redirect()->route('bookings.show', $booking)

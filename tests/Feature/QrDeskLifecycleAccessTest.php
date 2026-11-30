@@ -91,7 +91,8 @@ class QrDeskLifecycleAccessTest extends TestCase
 
         $this->actingAs($member)
             ->get(route('checkin.show', $token))
-            ->assertNotFound();
+            ->assertRedirect(route('scan'))
+            ->assertSessionHas('qr_error');
     }
 
     public function test_member_cannot_open_single_desk_or_all_desk_qr_print_pages(): void

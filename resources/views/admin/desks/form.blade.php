@@ -28,8 +28,34 @@
     <input id="capacity" type="number" name="capacity" min="1" max="20" value="{{ old('capacity', $desk->capacity) }}" required>
 
     <p style="margin-top:1.3rem">
-        <button class="btn">Simpan</button>
+        <button class="btn" type="submit" data-processing-label="Menyimpan meja...">Simpan</button>
         <a class="btn ghost" href="{{ route('admin.desks.index') }}">Batal</a>
     </p>
 </form>
+
+@push('scripts')
+<script>
+(function () {
+    const form = document.querySelector('form[action*="/admin/desks"]');
+    if (!form) return;
+
+    const button = form.querySelector('[data-processing-label]');
+    if (!button) return;
+
+    let submitting = false;
+
+    form.addEventListener('submit', function (event) {
+        if (submitting) {
+            event.preventDefault();
+            return;
+        }
+
+        submitting = true;
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        button.textContent = button.dataset.processingLabel;
+    });
+})();
+</script>
+@endpush
 @endsection

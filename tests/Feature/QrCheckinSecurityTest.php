@@ -64,7 +64,8 @@ class QrCheckinSecurityTest extends TestCase
 
         $this->actingAs($user)
             ->get('/checkin/token-yang-tidak-terdaftar')
-            ->assertNotFound();
+            ->assertRedirect(route('scan'))
+            ->assertSessionHas('qr_error');
     }
 
     public function test_member_cannot_check_in_using_another_members_booking(): void
