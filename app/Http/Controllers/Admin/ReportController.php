@@ -36,17 +36,30 @@ class ReportController extends Controller
             ->select('status', DB::raw('COUNT(*) as c'))->groupBy('status')->pluck('c', 'status');
 
         $totalBookings = $byStatus->sum();
-        $sessions      = ($byStatus[Booking::ACTIVE] ?? 0) + ($byStatus[Booking::COMPLETED] ?? 0);
+
+        $usedStatuses = [Booking::ACTIVE, Booking::COMPLETED];
+
+        $sessions = Booking::whereBetween('start_at', [$from, $to])
+            ->whereIn('status', $usedStatuses)
+            ->whereNotNull('checked_in_at')
+            ->count();
+
+        $usedDeskCount = Booking::whereBetween('start_at', [$from, $to])
+            ->whereIn('status', $usedStatuses)
+            ->whereNotNull('checked_in_at')
+            ->distinct('desk_id')
+            ->count('desk_id');
 
         // Samakan dengan statistik meja: sesi ACTIVE tetap dihitung sampai waktu sekarang.
         $usedMinutes = (int) Booking::whereBetween('start_at', [$from, $to])
-            ->whereIn('status', [Booking::ACTIVE, Booking::COMPLETED])
+            ->whereIn('status', $usedStatuses)
             ->whereNotNull('checked_in_at')
             ->sum(DB::raw('GREATEST(0, TIMESTAMPDIFF(MINUTE, checked_in_at, COALESCE(checked_out_at, NOW())))'));
 
         $topDesks = Booking::join('desks', 'desks.id', '=', 'bookings.desk_id')
             ->whereBetween('bookings.start_at', [$from, $to])
-            ->whereIn('bookings.status', [Booking::ACTIVE, Booking::COMPLETED])
+            ->whereIn('bookings.status', $usedStatuses)
+            ->whereNotNull('bookings.checked_in_at')
             ->select(
                 'desks.code',
                 'desks.name',
@@ -58,7 +71,8 @@ class ReportController extends Controller
 
         // Statistik tujuan penggunaan meja (booking valid, tidak dibatalkan/tidak hadir).
         $purposeStats = Booking::whereBetween('start_at', [$from, $to])
-            ->whereNotIn('status', [Booking::CANCELLED, Booking::NO_SHOW])
+            ->whereIn('status', $usedStatuses)
+            ->whereNotNull('checked_in_at')
             ->select('purpose', DB::raw('COUNT(*) as total'))
             ->groupBy('purpose')
             ->orderByDesc('total')
@@ -83,11 +97,12 @@ class ReportController extends Controller
 
         // Statistik pengguna: hanya booking yang valid pada periode laporan.
         // Booking dibatalkan dan no-show tidak dihitung sebagai aktivitas penggunaan.
-        $validStatuses = [Booking::BOOKED, Booking::ACTIVE, Booking::COMPLETED];
+        $userUsageStatuses = $usedStatuses;
         $userBookingStats = DB::table('bookings')
             ->join('users', 'users.id', '=', 'bookings.user_id')
             ->whereBetween('bookings.start_at', [$from, $to])
-            ->whereIn('bookings.status', $validStatuses)
+            ->whereIn('bookings.status', $userUsageStatuses)
+            ->whereNotNull('bookings.checked_in_at')
             ->select(
                 'users.id as user_id',
                 'users.name as user_name',
@@ -108,7 +123,8 @@ class ReportController extends Controller
             $deskByUser = DB::table('bookings')
                 ->leftJoin('desks', 'desks.id', '=', 'bookings.desk_id')
                 ->whereBetween('bookings.start_at', [$from, $to])
-                ->whereIn('bookings.status', $validStatuses)
+                ->whereIn('bookings.status', $userUsageStatuses)
+                ->whereNotNull('bookings.checked_in_at')
                 ->whereIn('bookings.user_id', $topUserIds)
                 ->select(
                     'bookings.user_id',
@@ -122,7 +138,8 @@ class ReportController extends Controller
 
             $purposeByUser = DB::table('bookings')
                 ->whereBetween('start_at', [$from, $to])
-                ->whereIn('bookings.status', $validStatuses)
+                ->whereIn('bookings.status', $userUsageStatuses)
+                ->whereNotNull('bookings.checked_in_at')
                 ->whereIn('bookings.user_id', $topUserIds)
                 ->select('user_id', 'purpose', DB::raw('COUNT(*) as total'))
                 ->groupBy('user_id', 'purpose')
@@ -155,10 +172,10 @@ class ReportController extends Controller
         $maxUserBookings = max(1, (int) $userBookingStats->max('total_bookings'));
 
         $hours = Booking::whereBetween('start_at', [$from, $to])
-            ->whereNotIn('status', [Booking::CANCELLED, Booking::NO_SHOW])
+            ->whereIn('status', $usedStatuses)
+            ->whereNotNull('checked_in_at')
             ->select(DB::raw('HOUR(start_at) as h'), DB::raw('COUNT(*) as total'))
             ->groupBy('h')->orderBy('h')->pluck('total', 'h');
-
         // Jangkauan jam semua ruang (termasuk Sabtu–Minggu sampai 20.00), bukan hanya jam hari kerja.
         $schedule  = app(\App\Services\BookingService::class);
         $openHour  = $schedule->earliestOpenHour();
@@ -171,7 +188,9 @@ class ReportController extends Controller
         return view('admin.reports.index', [
             'from' => $from, 'to' => $to,
             'byStatus' => $byStatus, 'totalBookings' => $totalBookings,
-            'sessions' => $sessions, 'usedMinutes' => $usedMinutes,
+            'sessions' => $sessions,
+            'usedMinutes' => $usedMinutes,
+            'usedDeskCount' => $usedDeskCount,
             'topDesks' => $topDesks, 'busiest' => $busiest,
             'purposeStats' => $purposeStats, 'purposeTotal' => $purposeTotal,
             'userBookingStats' => $userBookingStats, 'maxUserBookings' => $maxUserBookings,
@@ -197,7 +216,7 @@ class ReportController extends Controller
     public function export(Request $request)
     {
         [$from, $to] = $this->range($request);
-        $filename = 'laporan-booking-meja_' . $from->format('Ymd') . '-' . $to->format('Ymd') . '.csv';
+        $filename = 'laporan-riwayat-reservasi_' . $from->format('Ymd') . '-' . $to->format('Ymd') . '.csv';
 
         return response()->streamDownload(function () use ($from, $to) {
             $out = fopen('php://output', 'w');

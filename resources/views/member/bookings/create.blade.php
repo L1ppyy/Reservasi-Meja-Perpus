@@ -72,8 +72,12 @@
     <label style="margin-top:1.1rem">Pilih jam mulai</label>
     <div id="slots" class="slots" aria-live="polite"><div class="slot-skel"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     <p class="muted" id="slot-note" style="margin:.6rem 0 0"></p>
-
-    <p style="margin-top:1.3rem"><button class="btn" id="submit-btn" @disabled($penaltyBlocked)><x-icon name="calendar" :size="16"/>Booking sekarang</button></p>
+<p style="margin-top:1.3rem">
+    <button class="btn" id="submit-btn" @disabled($penaltyBlocked) type="submit">
+        <x-icon name="calendar" :size="16"/>
+        <span id="submit-label">Booking sekarang</span>
+    </button>
+</p>
 </form>
 @endsection
 
@@ -182,6 +186,28 @@
     }
     [deskEl, dateEl, durEl].forEach(el => el.addEventListener('change', loadSlots));
     loadSlots();
+})();
+
+(function () {
+    const form = document.getElementById('bk-form');
+    const button = document.getElementById('submit-btn');
+    const label = document.getElementById('submit-label');
+
+    if (!form || !button || !label) return;
+
+    let submitting = false;
+
+    form.addEventListener('submit', function (event) {
+        if (submitting) {
+            event.preventDefault();
+            return;
+        }
+
+        submitting = true;
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        label.textContent = 'Memproses booking...';
+    });
 })();
 </script>
 @endpush

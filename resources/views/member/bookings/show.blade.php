@@ -33,7 +33,9 @@
             @foreach($extendOptions as $m => $err)
                 <form class="inline" method="POST" action="{{ route('bookings.extend', $booking) }}">
                     @csrf<input type="hidden" name="minutes" value="{{ $m }}">
-                    <button class="btn ghost sm" @disabled($err) @if($err) title="{{ $err }}" @endif>+{{ $m }} menit</button>
+                    <button class="btn ghost sm" type="submit" data-processing-label="Memproses..." @disabled($err) @if($err) title="{{ $err }}" @endif>
+                        <span>+{{ $m }} menit</span>
+                    </button>
                 </form>
             @endforeach
         </div>
@@ -42,7 +44,9 @@
 
         <hr style="border:0;border-top:1px solid var(--line);margin:1.1rem 0">
         <form method="POST" action="{{ route('bookings.checkout', $booking) }}" onsubmit="return confirm('Selesai lebih awal dan check-out sekarang?')">
-            @csrf<button class="btn danger block">Check-out (selesai lebih awal)</button>
+        @csrf <button class="btn danger block" type="submit" data-processing-label="Memproses check-out...">
+                        <span>Check-out (selesai lebih awal)</span>
+        </button>
         </form>
 
     @elseif($booking->status === 'booked')
@@ -55,7 +59,9 @@
         <p class="muted"><small>Batas check-in {{ $booking->start_at->copy()->addMinutes(config('library.checkin_grace'))->format('H:i') }}. Lewat dari itu booking dianggap tidak hadir dan meja dilepas.</small></p>
         <a class="btn block" href="{{ route('scan') }}"><x-icon name="qr" :size="16"/>Scan QR meja</a>
         <form class="inline" method="POST" action="{{ route('bookings.cancel', $booking) }}" onsubmit="return confirm('Batalkan booking ini?')" style="display:block;margin-top:.6rem">
-            @csrf<button class="btn ghost block">Batalkan booking</button>
+            @csrf <button class="btn ghost block" type="submit" data-processing-label="Memproses pembatalan...">
+    <span>Batalkan booking</span>
+</button>
         </form>
     @else
         <h2>Sesi {{ strtolower($booking->status_label) }}</h2>
@@ -66,4 +72,29 @@
     @endif
     </section>
 </div>
+
+@push('scripts')
+<script>
+(function () {
+    document.querySelectorAll('form').forEach(form => {
+        const button = form.querySelector('[data-processing-label]');
+        if (!button) return;
+
+        let submitting = false;
+
+        form.addEventListener('submit', function (event) {
+            if (submitting) {
+                event.preventDefault();
+                return;
+            }
+
+            submitting = true;
+            button.disabled = true;
+            button.setAttribute('aria-busy', 'true');
+            button.textContent = button.dataset.processingLabel;
+        });
+    });
+})();
+</script>
+@endpush
 @endsection
