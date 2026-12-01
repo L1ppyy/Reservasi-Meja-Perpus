@@ -130,16 +130,32 @@ import './bootstrap';
           '<span class="rc-dots" aria-hidden="true">' + s.ds.map(d => '<i class="s-' + d.status + '"></i>').join('') + '</span>' +
           '<span class="rc-go">Lihat meja ' + roomIcon('arrow', 16) + '</span></button>';
       }).join('') + '</div>';
+
     } else {
       // Ruangan sudah dipilih: bar ringkas yang menempel + meja ruangan itu saja
+      const isReference = /referensi/i.test(cur);
+      const currentDesks = isReference
+        ? groups[cur].slice().sort((a, b) => a.code.localeCompare(b.code))
+        : groups[cur];
+
+      const deskLayout = isReference
+        ? '<div class="reference-table-layout' + (animate ? ' stagger' : '') + '">' +
+          currentDesks.slice(0, 4).map(d => deskCard(d, opts)).join('') +
+          '<div class="reference-table-center" role="img" aria-label="Meja panjang">MEJA PANJANG</div>' +
+          currentDesks.slice(4).map(d => deskCard(d, opts)).join('') +
+          '</div>'
+        : '<div class="desk-grid' + (animate ? ' stagger' : '') + '">' +
+          currentDesks.map(d => deskCard(d, opts)).join('') +
+          '</div>';
+
       html = '<div class="room-bar"><button type="button" class="room-all" data-room="" aria-label="Semua ruangan">' + roomIcon('grid', 16) + '<span>Semua ruangan</span></button>' +
         '<div class="room-chips" role="group" aria-label="Pilih ruangan">' + zones.map(z => {
           const s = stat(z);
           return '<button type="button" class="room-chip' + (z === cur ? ' on' : '') + '" data-room="' + esc(z) + '" aria-pressed="' + (z === cur) + '" aria-label="' + esc(z) + ', ' + s.free + ' meja kosong">' +
             roomIcon(roomKind(z), 16) + '<span class="ch-name">' + esc(s.nm.name) + '</span><span class="ch-free lv-' + s.lv.cls + '">' + s.free + '</span></button>';
         }).join('') + '</div></div>' +
-        '<h3 class="zone">' + esc(cur) + ' <span class="count">' + groups[cur].length + ' meja</span></h3>' +
-        '<div class="desk-grid' + (animate ? ' stagger' : '') + '">' + groups[cur].map(d => deskCard(d, opts)).join('') + '</div>';
+        '<h3 class="zone">' + esc(cur) + ' <span class="count">' + currentDesks.length + (isReference ? ' kursi' : ' meja') + '</span></h3>' +
+        deskLayout;
     }
     el.innerHTML = html;
 

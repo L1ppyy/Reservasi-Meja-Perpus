@@ -276,6 +276,86 @@ tbody tr:last-child td{border-bottom:0}
 .desk.s-almost{border-color:var(--warn-line);color:var(--warn);background:linear-gradient(180deg,var(--warn-soft),#fff 75%)}
 .desk.s-almost .code{animation:none}
 
+/* ===== Denah meja panjang Ruang Referensi ===== */
+.reference-table-layout {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .7rem;
+    max-width: 760px;
+    margin: 1.25rem auto;
+    align-items: stretch;
+}
+
+.reference-table-layout .desk {
+    min-width: 0;
+    min-height: 125px;
+}
+
+.reference-table-center {
+    grid-column: 1 / -1;
+    min-height: 90px;
+    display: grid;
+    place-items: center;
+    border: 2px solid #c7cde0;
+    border-radius: 14px;
+    background: #e9edf7;
+    color: #34446b;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-align: center;
+    position: relative;
+}
+
+@media (max-width: 520px) {
+    .reference-table-layout {
+        gap: .45rem;
+        margin: .9rem auto;
+    }
+
+    .reference-table-layout .desk {
+        padding: .65rem;
+        min-height: 115px;
+    }
+
+    .reference-table-layout .desk .code {
+        font-size: .82rem;
+    }
+
+    .reference-table-layout .desk .info {
+        font-size: .75rem;
+    }
+
+    .reference-table-center {
+        min-height: 65px;
+        font-size: .85rem;
+    }
+}
+
+@media (max-width: 520px) {
+    .reference-table-layout {
+        gap: .45rem;
+        margin: .9rem auto;
+    }
+
+    .reference-table-layout .desk {
+        padding: .65rem;
+        min-height: 115px;
+    }
+
+    .reference-table-layout .desk .code {
+        font-size: .82rem;
+    }
+
+    .reference-table-layout .desk .info {
+        font-size: .75rem;
+    }
+
+    .reference-table-center {
+        min-height: 65px;
+        font-size: .85rem;
+    }
+}
+
 /* ===================== monitoring (admin) ===================== */
 .mon{display:grid;gap:.55rem}
 .mon-row{display:grid;grid-template-columns:118px 1fr auto;gap:.9rem;align-items:center;background:var(--card);
